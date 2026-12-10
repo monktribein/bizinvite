@@ -1,10 +1,10 @@
-# BizInvite™
+# Aamantra™
 
 **Event Invitation, RSVP & Reminder Automation Platform**: a standalone multi-tenant SaaS for invitations, guest
 management, RSVP collection, WhatsApp reminders, digital passes, QR check-in and reporting.
 
 ```
-BizInvite/
+Aamantra/
 ├── frontend/        Next.js organizer dashboard                      → frontend/README.md
 ├── backend/         Express API + MongoDB-backed job scheduler      → backend/README.md
 ├── infrastructure/  Deployment notes                                 → infrastructure/README.md

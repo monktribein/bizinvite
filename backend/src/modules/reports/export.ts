@@ -12,6 +12,7 @@ export const EXPORT_TYPES = [
   "invitation_funnel",
   "rsvp_breakdown",
   "gate_attendance",
+  "manual_overrides",
   "reminder_conversions",
   "delivery_failures",
   "guest_list",
@@ -119,11 +120,14 @@ export async function buildExport(type: ExportType, organizationId: string, even
             guestName: c.guestName,
             mobile: c.guestMobile ?? "",
             gate: c.gateName,
+            functionName: c.functionName ?? "",
             method: c.method,
             status: c.status,
             paxAdmitted: c.paxAdmitted,
             allowedPax: c.totalAllowedPax,
             executive: c.executiveName ?? "",
+            overrideReason: c.overrideReason ?? "",
+            approver: c.approverName ?? "",
           };
         }
       }
@@ -133,11 +137,50 @@ export async function buildExport(type: ExportType, organizationId: string, even
           { key: "guestName", header: "Guest" },
           { key: "mobile", header: "Mobile" },
           { key: "gate", header: "Gate" },
+          { key: "functionName", header: "Function" },
           { key: "method", header: "Method" },
           { key: "status", header: "Result" },
           { key: "paxAdmitted", header: "Pax admitted" },
           { key: "allowedPax", header: "Allowed pax" },
           { key: "executive", header: "Executive" },
+          { key: "overrideReason", header: "Override reason" },
+          { key: "approver", header: "Approver" },
+        ],
+        rows: rows(),
+      };
+    }
+    case "manual_overrides": {
+      const cursor = CheckIn.find({ ...scope, method: "manual", status: "admitted" }).sort({ scannedAt: -1 }).cursor();
+      async function* rows(): AsyncIterable<Row> {
+        for await (const c of cursor) {
+          yield {
+            scannedAt: iso(c.scannedAt),
+            guestName: c.guestName,
+            mobile: c.guestMobile ?? "",
+            functionName: c.functionName ?? "",
+            gate: c.gateName,
+            paxAdmitted: c.paxAdmitted,
+            reason: c.overrideReason ?? "",
+            reasonDetails: c.overrideDetails ?? "",
+            staff: c.executiveName ?? "",
+            approver: c.approverName ?? "",
+            approverRole: c.approverRole ?? "",
+          };
+        }
+      }
+      return {
+        columns: [
+          { key: "scannedAt", header: "Time" },
+          { key: "guestName", header: "Guest" },
+          { key: "mobile", header: "Mobile" },
+          { key: "functionName", header: "Function" },
+          { key: "gate", header: "Gate" },
+          { key: "paxAdmitted", header: "Party size" },
+          { key: "reason", header: "Reason" },
+          { key: "reasonDetails", header: "Details" },
+          { key: "staff", header: "Staff" },
+          { key: "approver", header: "Approver" },
+          { key: "approverRole", header: "Approver role" },
         ],
         rows: rows(),
       };

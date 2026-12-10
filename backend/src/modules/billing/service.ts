@@ -1,8 +1,9 @@
 import { Errors } from "../../common/errors/app-error";
 import { logger } from "../../common/utils/logger";
 import { currentPeriod } from "../../common/utils/time";
+import { slugify } from "../../common/utils/text";
 import { Organization } from "../organizations/model";
-import { Invoice, Subscription, UsageRecord } from "./model";
+import { Invoice, Plan, Subscription, UsageRecord } from "./model";
 
 export const USAGE_METRICS = {
   WHATSAPP_MESSAGES: "whatsapp_messages",
@@ -81,4 +82,88 @@ export async function getSubscription(organizationId: string) {
 export async function listInvoices(organizationId: string) {
   const invoices = await Invoice.find({ organizationId }).sort({ periodStart: -1 }).limit(24);
   return invoices.map((i) => i.toJSON());
+}
+
+export async function ensureDemoPlan() {
+  const existing = await Plan.findOne({ slug: "demo-starter" });
+  if (existing) return existing;
+  return Plan.create({
+    name: "Demo Starter",
+    slug: "demo-starter",
+    price: 0,
+    currency: "INR",
+    maxGuests: 100,
+    maxEventDays: 2,
+    maxEvents: 5,
+    features: { video: false, voiceCalls: false, qrPasses: true },
+    isActive: true,
+  });
+}
+
+export async function listPlans(includeInactive = false) {
+  const query = includeInactive ? {} : { isActive: true };
+  const plans = await Plan.find(query).sort({ price: 1, createdAt: 1 });
+  return plans.map((p) => p.toJSON());
+}
+
+export async function createPlan(input: {
+  name: string;
+  slug?: string;
+  price: number;
+  currency?: string;
+  maxGuests: number;
+  maxEventDays: number;
+  maxEvents: number;
+  features?: { video?: boolean; voiceCalls?: boolean; qrPasses?: boolean };
+  isActive?: boolean;
+}) {
+  const slug = slugify(input.slug || input.name);
+  if (await Plan.exists({ slug })) throw Errors.conflict(`Plan "${slug}" already exists`);
+  const plan = await Plan.create({ ...input, slug });
+  return plan.toJSON();
+}
+
+export async function updatePlan(
+  planId: string,
+  changes: Partial<{
+    name: string;
+    price: number;
+    currency: string;
+    maxGuests: number;
+    maxEventDays: number;
+    maxEvents: number;
+    features: { video?: boolean; voiceCalls?: boolean; qrPasses?: boolean };
+    isActive: boolean;
+  }>
+) {
+  const plan = await Plan.findByIdAndUpdate(planId, { $set: changes }, { new: true });
+  if (!plan) throw Errors.notFound("Plan");
+  return plan.toJSON();
+}
+
+export async function setOrganizationSubscriptionStatus(
+  organizationId: string,
+  status: "pending_payment" | "active" | "expired",
+  planId?: string
+) {
+  const org = await Organization.findById(organizationId);
+  if (!org) throw Errors.notFound("Organization");
+  if (planId && !(await Plan.exists({ _id: planId }))) throw Errors.notFound("Plan");
+
+  const now = new Date();
+  const periodEnd = status === "expired" ? new Date(now.getTime() - 1000) : addMonths(now, 1);
+  const sub = await Subscription.findOneAndUpdate(
+    { organizationId },
+    {
+      $set: {
+        status,
+        ...(planId ? { planId } : {}),
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+      },
+      $setOnInsert: { organizationId, plan: "starter" },
+    },
+    { upsert: true, new: true }
+  );
+  return sub.toJSON();
 }

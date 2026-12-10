@@ -4,6 +4,7 @@ import { toObjectId } from "../../common/utils/model";
 import { searchRegex } from "../../common/utils/text";
 import type { Pagination } from "../../common/validators/common";
 import { recordAudit } from "../audit";
+import { assertEventEntitlement } from "../billing/entitlements.service";
 import { cancelActiveCampaignsForEvent } from "../campaigns/service";
 import { EventGuest } from "../guests/model";
 import { cancelPendingRemindersForEvent } from "../reminder-rules/service";
@@ -115,6 +116,7 @@ export async function getEvent(organizationId: string, eventId: string) {
 }
 
 export async function createEvent(actor: ActorContext, input: CreateEventInput) {
+  await assertEventEntitlement(actor.organizationId, input.startDate, input.endDate, { checkEventCount: true });
   await assertPassTemplate(actor.organizationId, input.communication?.passTemplateId);
   const venue = await upsertVenue(actor.organizationId, input.venue);
   const { sessions, ...fields } = input;
@@ -158,6 +160,7 @@ export async function updateEvent(actor: ActorContext, eventId: string, changes:
   if (event.endDate < event.startDate) {
     throw Errors.validation("endDate must be on or after startDate", { endDate: ["endDate must be on or after startDate"] });
   }
+  await assertEventEntitlement(actor.organizationId, event.startDate, event.endDate);
   await event.save();
 
   if (event.status === "cancelled" && previousStatus !== "cancelled") {

@@ -4,11 +4,14 @@ import { sendSessionToGuest } from "../conversations/messaging.service";
 import { Message } from "../conversations/model";
 import { WhatsAppSendError } from "../conversations/whatsapp.client";
 import { Event } from "../events/model";
+import { issueGuestAccessToken } from "../guests/guest-token";
 import { EventGuest, Guest } from "../guests/model";
 import { communicationBlockReason } from "../guests/service";
 import { Organization } from "../organizations/model";
 import { ensureCurrentPass, passToken, publicQrUrl } from "../passes/service";
 import { Pass } from "../passes/model";
+import { FunctionRsvp } from "./model";
+import { EventSession } from "../sessions/model";
 import { buildVariableContext } from "../templates/context";
 
 export type QuickReplyStatus = "attending" | "declined" | "maybe";
@@ -69,11 +72,40 @@ export async function sendRsvpReply(data: { organizationId: string; eventGuestId
       return { replied: "maybe" };
     }
 
-    if (!(await alreadySent("reply"))) await sendSessionToGuest({
-      ...recipient,
-      purpose: "reply",
-      text: `Thank you for confirming, ${ctx.guest_name}! 🎉\n\nWe look forward to welcoming you at ${event.name} on ${when}${where}.`,
-    });
+    if (!(await alreadySent("reply"))) {
+      const attendingFns = await FunctionRsvp.find({
+        organizationId: data.organizationId,
+        eventGuestId: invitation._id,
+        status: "attending",
+      });
+      let fnLines = "";
+      if (attendingFns.length > 0) {
+        const fnSessions = await EventSession.find({
+          organizationId: data.organizationId,
+          _id: { $in: attendingFns.map((f) => f.sessionId) },
+        }).sort({ startTime: 1 });
+        const tz = event.timezone ?? "Asia/Kolkata";
+        fnLines =
+          "\n\nConfirmed functions:\n" +
+          fnSessions
+            .map((s) => {
+              const dt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: tz }).format(s.startTime);
+              const v = s.venueName || event.venue?.name || "";
+              return `• ${s.name} (${dt}${v ? `, ${v}` : ""})`;
+            })
+            .join("\n");
+      }
+      const { token: portalToken } = await issueGuestAccessToken(invitation);
+      const portalBase = (env.FRONTEND_URL ?? env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
+      const portalLink = portalBase ? `${portalBase}/guest/${portalToken}` : `/guest/${portalToken}`;
+      const mapLine = event.venue?.googleMapsUrl ? `\nMap: ${event.venue.googleMapsUrl}` : "";
+
+      await sendSessionToGuest({
+        ...recipient,
+        purpose: "reply",
+        text: `Thank you for confirming, ${ctx.guest_name}! 🎉\n\nWe look forward to welcoming you at ${event.name} on ${when}${where}.${fnLines}${mapLine}\n\nNeed to update your response? ${portalLink}`,
+      });
+    }
 
     const pass = await ensureCurrentPass(data.organizationId, event, invitation);
     if (!pass) return { replied: "attending", pass: "not_active" };

@@ -1,4 +1,4 @@
-export const APP_NAME = "BizInvite";
+export const APP_NAME = "Aamantra";
 export const APP_TAGLINE = "Event Invitation, RSVP & Reminder Automation Platform";
 
 export const RSVP_STATUS_CONFIG = {

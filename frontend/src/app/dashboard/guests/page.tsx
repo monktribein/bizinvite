@@ -72,12 +72,19 @@ export default function GuestsPage() {
     router.push("/dashboard/campaigns");
   };
 
+  const sendSingleGuest = (guestId: string) => {
+    if (!currentEventId) return;
+    setCampaignSelection({ eventId: currentEventId, eventGuestIds: [guestId], openComposer: true });
+    router.push("/dashboard/campaigns");
+  };
+
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [rsvpFilter, setRsvpFilter] = useState("all");
   const [vipFilter, setVipFilter] = useState("all");
   const [checkInFilter, setCheckInFilter] = useState("all");
+  const [inviteFilter, setInviteFilter] = useState<"all" | "sent" | "not_invited">("all");
 
   const { guests, isLoading, addGuest, updateGuest } = useGuests(
     currentEventId,
@@ -90,14 +97,31 @@ export default function GuestsPage() {
     }
   );
 
+  const isGuestInvited = (g: Guest) =>
+    Boolean(g.invitedAt || g.lastInvitedAt || (g.invitationSentCount ?? 0) > 0 || g.invitationStatus === "sent");
+
+  const filteredGuests = guests.filter((g) => {
+    if (inviteFilter === "sent") return isGuestInvited(g);
+    if (inviteFilter === "not_invited") return !isGuestInvited(g);
+    return true;
+  });
+
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
-  const totalPages = Math.ceil(guests.length / pageSize) || 1;
-  const paginatedGuests = guests.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const totalPages = Math.ceil(filteredGuests.length / pageSize) || 1;
+  const paginatedGuests = filteredGuests.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const pageAllSelected = paginatedGuests.length > 0 && paginatedGuests.every((g) => selectedIds.has(g.id));
-  const allMatchingSelected = guests.length > 0 && guests.every((g) => selectedIds.has(g.id));
-  const blockedSelected = guests.filter((g) => selectedIds.has(g.id) && communicationBlock(g)).length;
+  const allMatchingSelected = filteredGuests.length > 0 && filteredGuests.every((g) => selectedIds.has(g.id));
+  const blockedSelected = filteredGuests.filter((g) => selectedIds.has(g.id) && communicationBlock(g)).length;
+  const selectedGuestsList = filteredGuests.filter((g) => selectedIds.has(g.id));
+  const selectedInvitedCount = selectedGuestsList.filter(isGuestInvited).length;
+  const bulkInviteLabel =
+    selectedInvitedCount === 0
+      ? `Send invitation to ${selectedIds.size} selected`
+      : selectedInvitedCount === selectedGuestsList.length
+        ? `Resend invitation to ${selectedIds.size} selected`
+        : `Send / Resend invitation to ${selectedIds.size} selected`;
 
   // Single Guest Add / Edit Modal
   const [isGuestModalOpen, setIsGuestModalOpen] = useState(false);
@@ -275,7 +299,7 @@ export default function GuestsPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             <select
               aria-label="Filter by Guest Category"
               value={categoryFilter}
@@ -324,6 +348,20 @@ export default function GuestsPage() {
               <option value="checked_in">Checked In</option>
               <option value="not_checked_in">Not Checked In</option>
             </select>
+
+            <select
+              aria-label="Filter by Invitation Status"
+              value={inviteFilter}
+              onChange={(e) => {
+                setInviteFilter(e.target.value as "all" | "sent" | "not_invited");
+                setCurrentPage(1);
+              }}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800"
+            >
+              <option value="all">All Invitations</option>
+              <option value="sent">Invitation Sent</option>
+              <option value="not_invited">Not Invited</option>
+            </select>
           </div>
         </div>
       </div>
@@ -335,13 +373,13 @@ export default function GuestsPage() {
             <span className="font-semibold">
               {selectedIds.size} guest{selectedIds.size === 1 ? "" : "s"} selected
             </span>
-            {!allMatchingSelected && guests.length > 0 && (
+            {!allMatchingSelected && filteredGuests.length > 0 && (
               <button
                 type="button"
-                onClick={() => updateSelection((ids) => guests.forEach((g) => ids.add(g.id)))}
+                onClick={() => updateSelection((ids) => filteredGuests.forEach((g) => ids.add(g.id)))}
                 className="font-semibold text-indigo-700 underline cursor-pointer"
               >
-                Select all {guests.length} matching guests
+                Select all {filteredGuests.length} matching guests
               </button>
             )}
             <button type="button" onClick={clearSelection} className="text-indigo-700 underline cursor-pointer">
@@ -354,7 +392,7 @@ export default function GuestsPage() {
             )}
           </div>
           <Button size="sm" onClick={sendToSelected} className="text-xs shrink-0">
-            <Send className="w-3.5 h-3.5 mr-1" /> Send invitation to {selectedIds.size} selected
+            <Send className="w-3.5 h-3.5 mr-1" /> {bulkInviteLabel}
           </Button>
         </div>
       )}
@@ -385,6 +423,7 @@ export default function GuestsPage() {
                 <TableHead>Contact (WhatsApp)</TableHead>
                 <TableHead>Category / VIP</TableHead>
                 <TableHead>Allowed Pax</TableHead>
+                <TableHead>Invitation</TableHead>
                 <TableHead>RSVP Status</TableHead>
                 <TableHead>Reminder Status</TableHead>
                 <TableHead>Gate Check-in</TableHead>
@@ -394,12 +433,12 @@ export default function GuestsPage() {
             <TableBody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={canInvite ? 9 : 8} className="text-center py-12 text-slate-400">
+                  <td colSpan={canInvite ? 10 : 9} className="text-center py-12 text-slate-400">
                     Loading guest directory...
                   </td>
                 </tr>
               ) : paginatedGuests.length === 0 ? (
-                <TableEmptyState message="No guests found for current filters" colSpan={canInvite ? 9 : 8} />
+                <TableEmptyState message="No guests found for current filters" colSpan={canInvite ? 10 : 9} />
               ) : (
                 paginatedGuests.map((g) => {
                   const rsvpCfg = RSVP_STATUS_CONFIG[g.rsvpStatus] || RSVP_STATUS_CONFIG.no_response;
@@ -465,6 +504,34 @@ export default function GuestsPage() {
                         </span>
                       </TableCell>
 
+                      {/* Invitation Status */}
+                      <TableCell>
+                        {isGuestInvited(g) ? (
+                          <div>
+                            <Badge variant="success" size="sm">
+                              Invitation Sent{(g.invitationSentCount ?? 1) > 1 ? ` (${g.invitationSentCount}x)` : ""}
+                            </Badge>
+                            {(g.lastInvitedAt || g.invitedAt) && (
+                              <span className="text-[10px] text-slate-500 block mt-0.5">
+                                Invited on {formatDate((g.lastInvitedAt || g.invitedAt)!, false)}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-400 block">
+                              {g.invitedSessionIds?.length ? `${g.invitedSessionIds.length} function${g.invitedSessionIds.length === 1 ? "" : "s"}` : "All functions"}
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <Badge variant="outline" size="sm" className="text-slate-500 bg-slate-50">
+                              Not Invited
+                            </Badge>
+                            <span className="text-[10px] text-slate-400 block mt-0.5">
+                              {g.invitedSessionIds?.length ? `${g.invitedSessionIds.length} function${g.invitedSessionIds.length === 1 ? "" : "s"}` : "All functions"}
+                            </span>
+                          </div>
+                        )}
+                      </TableCell>
+
                       {/* RSVP Status */}
                       <TableCell>
                         <Badge className={rsvpCfg.color} size="sm">
@@ -512,14 +579,27 @@ export default function GuestsPage() {
 
                       {/* Actions */}
                       <TableCell className="text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEditGuestModal(g)}
-                          className="text-xs text-indigo-600 hover:text-indigo-800"
-                        >
-                          Edit
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          {canInvite && !block && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => sendSingleGuest(g.id)}
+                              className="text-xs"
+                            >
+                              <Send className="w-3 h-3 mr-1" />
+                              {isGuestInvited(g) ? "Resend Invite" : "Send Invite"}
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditGuestModal(g)}
+                            className="text-xs text-indigo-600 hover:text-indigo-800"
+                          >
+                            Edit
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -741,7 +821,7 @@ export default function GuestsPage() {
           {importStep === 2 && importPreviewData && (
             <div className="space-y-4">
               <p className="text-xs text-slate-600">
-                BizInvite automatically mapped the detected CSV headers to the guest database fields. Verify or modify the associations below:
+                Aamantra automatically mapped the detected CSV headers to the guest database fields. Verify or modify the associations below:
               </p>
 
               <div className="rounded-lg border border-slate-200 overflow-hidden divide-y divide-slate-100">

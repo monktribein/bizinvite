@@ -16,6 +16,8 @@ import { Event, EventDoc } from "../events/model";
 import { applyPermanentSendFailure } from "../guests/consent.service";
 import { EventGuest, Guest } from "../guests/model";
 import { Organization } from "../organizations/model";
+import { Pass } from "../passes/model";
+import { passToken, publicQrUrl } from "../passes/service";
 import { EventSession } from "../sessions/model";
 import { buildVariableContext } from "../templates/context";
 import { Template } from "../templates/model";
@@ -201,6 +203,26 @@ export async function cancelPendingRemindersForEvent(organizationId: string, eve
   return cancelOpenJobs({ organizationId, eventId }, reason);
 }
 
+/**
+ * Cancels pending reminder.send jobs tied to a session's reminder rules.
+ * When `completeRules` is true (e.g. session cancelled), also marks those rules completed.
+ */
+export async function cancelPendingRemindersForSession(
+  organizationId: string,
+  eventId: string,
+  sessionId: string,
+  reason: string,
+  completeRules = false
+) {
+  const rules = await ReminderRule.find({ organizationId, eventId, sessionId }).select("_id");
+  const ruleIds = rules.map((r) => r._id);
+  if (completeRules && ruleIds.length > 0) {
+    await ReminderRule.updateMany({ _id: { $in: ruleIds }, organizationId, status: { $in: ["active", "draft"] } }, { $set: { status: "completed" } });
+  }
+  if (ruleIds.length === 0) return 0;
+  return cancelOpenJobs({ organizationId, eventId, ruleId: { $in: ruleIds } }, reason);
+}
+
 // ---------------------------------------------------------------------------
 // Planner (reminder.plan job, every minute)
 // ---------------------------------------------------------------------------
@@ -356,6 +378,11 @@ export async function processReminderSend(job: ScheduledJobDoc, now = new Date()
   if (!template || templateProblem) return failed(templateProblem ?? "Template not found");
 
   const org = await Organization.findById(organizationId).select("name");
+  const includePassContext = rule!.reminderType === "event_day" || rule!.reminderType === "session_specific";
+  const pass = includePassContext
+    ? await Pass.findOne({ organizationId, eventGuestId: invitation!._id, isCurrent: true, status: { $in: ["active", "used"] } })
+    : null;
+  const passUrl = pass ? publicQrUrl(passToken(pass)) : undefined;
 
   try {
     const message = await sendTemplateToGuest({
@@ -366,7 +393,12 @@ export async function processReminderSend(job: ScheduledJobDoc, now = new Date()
       eventGuestId: invitation!._id,
       eventId: event!._id,
       template,
-      context: buildVariableContext({ event: event!, invitation, organizationName: org?.name }),
+      context: buildVariableContext({
+        event: event!,
+        invitation,
+        organizationName: org?.name,
+        pass: pass ? { passCode: pass.passCode, url: passUrl } : undefined,
+      }),
       purpose: "reminder",
       reminderRuleId: rule!._id,
       scheduledJobId: job._id,

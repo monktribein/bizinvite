@@ -1,11 +1,37 @@
 import { InferSchemaType, model, Schema } from "mongoose";
 import { baseSchemaOptions, tenantGuardPlugin } from "../../common/utils/model";
 
+const planSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    price: { type: Number, required: true, min: 0 },
+    currency: { type: String, default: "INR", maxlength: 10 },
+    maxGuests: { type: Number, required: true, min: 1 },
+    maxEventDays: { type: Number, required: true, min: 1 },
+    maxEvents: { type: Number, required: true, min: 1 },
+    features: {
+      video: { type: Boolean, default: false },
+      voiceCalls: { type: Boolean, default: false },
+      qrPasses: { type: Boolean, default: true },
+    },
+    isActive: { type: Boolean, default: true },
+  },
+  { ...baseSchemaOptions(), collection: "plans" }
+);
+export type PlanDoc = InferSchemaType<typeof planSchema>;
+export const Plan = model("Plan", planSchema);
+
 const subscriptionSchema = new Schema(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true, unique: true },
+    planId: { type: Schema.Types.ObjectId, ref: "Plan" },
     plan: { type: String, enum: ["starter", "growth", "enterprise"], default: "starter" },
-    status: { type: String, enum: ["trialing", "active", "past_due", "cancelled"], default: "active" },
+    status: {
+      type: String,
+      enum: ["pending_payment", "active", "expired", "trialing", "past_due", "cancelled"],
+      default: "active",
+    },
     currentPeriodStart: { type: Date, required: true },
     currentPeriodEnd: { type: Date, required: true },
     cancelAtPeriodEnd: { type: Boolean, default: false },

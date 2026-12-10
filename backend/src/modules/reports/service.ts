@@ -95,10 +95,35 @@ export async function rsvpReport(organizationId: string, eventId?: string) {
 export async function attendanceReport(organizationId: string, eventId?: string) {
   const meta = await eventMeta(organizationId, eventId);
   const s = await getRsvpSummary(organizationId, eventId);
-  const hourly = await CheckIn.aggregate<{ _id: string; count: number }>([
-    { $match: { ...scope(organizationId, eventId), status: "admitted" } },
-    { $group: { _id: { $dateToString: { format: "%H:00", date: "$scannedAt", timezone: meta.timezone } }, count: { $sum: "$paxAdmitted" } } },
-    { $sort: { _id: 1 } },
+  const matchAdmitted = { ...scope(organizationId, eventId), status: "admitted" };
+  const [hourly, byMethod, byFunction, byGate, byStaff, manualOverrides] = await Promise.all([
+    CheckIn.aggregate<{ _id: string; count: number }>([
+      { $match: matchAdmitted },
+      { $group: { _id: { $dateToString: { format: "%H:00", date: "$scannedAt", timezone: meta.timezone } }, count: { $sum: "$paxAdmitted" } } },
+      { $sort: { _id: 1 } },
+    ]),
+    CheckIn.aggregate<{ _id: string; pax: number; count: number }>([
+      { $match: matchAdmitted },
+      { $group: { _id: "$method", pax: { $sum: "$paxAdmitted" }, count: { $sum: 1 } } },
+    ]),
+    CheckIn.aggregate<{ _id: { id: unknown; name: string | null }; pax: number; count: number }>([
+      { $match: { ...matchAdmitted, functionId: { $exists: true } } },
+      { $group: { _id: { id: "$functionId", name: "$functionName" }, pax: { $sum: "$paxAdmitted" }, count: { $sum: 1 } } },
+      { $sort: { pax: -1 } },
+    ]),
+    CheckIn.aggregate<{ _id: { id: string; name: string }; pax: number; count: number }>([
+      { $match: matchAdmitted },
+      { $group: { _id: { id: "$gateId", name: "$gateName" }, pax: { $sum: "$paxAdmitted" }, count: { $sum: 1 } } },
+      { $sort: { pax: -1 } },
+    ]),
+    CheckIn.aggregate<{ _id: { id: unknown; name: string | null }; pax: number; count: number }>([
+      { $match: matchAdmitted },
+      { $group: { _id: { id: "$executiveUserId", name: "$executiveName" }, pax: { $sum: "$paxAdmitted" }, count: { $sum: 1 } } },
+      { $sort: { pax: -1 } },
+    ]),
+    CheckIn.find({ organizationId, ...(eventId ? { eventId } : {}), method: "manual", status: "admitted" })
+      .sort({ scannedAt: -1 })
+      .limit(200),
   ]);
   const actual = hourly.reduce((a, b) => a + b.count, 0);
   const peak = hourly.reduce<{ _id: string; count: number } | null>((best, h) => (!best || h.count > best.count ? h : best), null);
@@ -109,6 +134,24 @@ export async function attendanceReport(organizationId: string, eventId?: string)
     turnoutPercentage: pct(actual, s.expectedFootfall),
     peakEntryHour: peak?._id ?? "",
     hourlyCheckIns: hourly.map((h) => ({ hour: h._id, count: h.count })),
+    byMethod: byMethod.map((m) => ({ method: m._id, pax: m.pax, count: m.count })),
+    byFunction: byFunction.map((f) => ({ functionId: String(f._id.id), functionName: f._id.name ?? "Event", pax: f.pax, count: f.count })),
+    byGate: byGate.map((g) => ({ gateId: g._id.id, gateName: g._id.name, pax: g.pax, count: g.count })),
+    byStaff: byStaff.map((st) => ({ staffUserId: st._id.id ? String(st._id.id) : "", staffName: st._id.name ?? "Staff", pax: st.pax, count: st.count })),
+    manualOverrides: manualOverrides.map((o) => ({
+      id: o.id as string,
+      scannedAt: o.scannedAt.toISOString(),
+      guestId: String(o.eventGuestId),
+      guestName: o.guestName,
+      functionName: o.functionName ?? undefined,
+      gateName: o.gateName,
+      paxAdmitted: o.paxAdmitted,
+      reason: o.overrideReason ?? "other",
+      reasonDetails: o.overrideDetails ?? undefined,
+      staffName: o.executiveName ?? "",
+      approverName: o.approverName ?? undefined,
+      approverRole: o.approverRole ?? undefined,
+    })),
   };
 }
 

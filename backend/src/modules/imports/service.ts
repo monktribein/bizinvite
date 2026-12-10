@@ -5,6 +5,7 @@ import { logger } from "../../common/utils/logger";
 import { CROSS_TENANT } from "../../common/utils/model";
 import { enqueueJob } from "../../scheduler/jobs";
 import { recordAudit } from "../audit";
+import { getRemainingGuestCapacity } from "../billing/entitlements.service";
 import { findEventOrThrow } from "../events/service";
 import { GuestGroup } from "../guest-groups/model";
 import { Consent, EventGuest, Guest } from "../guests/model";
@@ -234,6 +235,7 @@ export async function processImport(organizationId: string, importId: string, us
       });
 
       const existing = await existingContactsByMobile(organizationId, chunk.map((r) => r.mobile));
+      let remainingCapacity = await getRemainingGuestCapacity(organizationId, eventId);
       const toApply: Array<ValidatedRow & { overwrite: boolean }> = [];
       for (const row of chunk) {
         const resolution = resolutions.get(`row_${row.rowNumber}`) ?? "skip";
@@ -244,7 +246,22 @@ export async function processImport(organizationId: string, importId: string, us
           summary.duplicateRows++;
           continue;
         }
-        toApply.push({ ...row, overwrite: duplicateInFile || duplicateInCrm });
+        const isOverwrite = duplicateInFile || duplicateInCrm;
+        if (!isOverwrite && remainingCapacity !== null) {
+          if (remainingCapacity <= 0) {
+            summary.invalidRows++;
+            if (rowErrors.length < MAX_STORED_ERRORS) {
+              rowErrors.push({
+                rowNumber: row.rowNumber,
+                field: "planLimit",
+                message: "Rejected: organization plan maxGuests limit reached",
+              });
+            }
+            continue;
+          }
+          remainingCapacity -= 1;
+        }
+        toApply.push({ ...row, overwrite: isOverwrite });
       }
       if (toApply.length === 0) continue;
 

@@ -80,6 +80,27 @@ export const CATEGORY_SUGGESTIONS: Record<string, string[]> = {
   housewarming: ["Griha Pravesh Pooja", "House Tour", "Blessings", "Celebratory Feast"],
 };
 
+function toLocalDateTimeValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function defaultEventDates() {
+  const now = new Date();
+  const addDays = (days: number, hours: number, minutes: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(hours, minutes, 0, 0);
+    return toLocalDateTimeValue(d);
+  };
+  return {
+    minDateTime: toLocalDateTimeValue(now),
+    rsvpDeadline: addDays(7, 23, 59),
+    startDate: addDays(14, 10, 0),
+    endDate: addDays(16, 23, 0),
+  };
+}
+
 export default function EventsPage() {
   const { events, isLoading, createEvent, isCreating } = useEvents();
   const { can, setCurrentEventId } = useAuth();
@@ -95,9 +116,11 @@ export default function EventsPage() {
   const [category, setCategory] = useState<string>("wedding");
   const [customCategory, setCustomCategory] = useState("");
   const [customCategoryError, setCustomCategoryError] = useState("");
-  const [startDate, setStartDate] = useState("2026-11-20T10:00");
-  const [endDate, setEndDate] = useState("2026-11-22T23:00");
-  const [rsvpDeadline, setRsvpDeadline] = useState("2026-11-05T23:59");
+  const initialDates = defaultEventDates();
+  const [minDateTime, setMinDateTime] = useState(initialDates.minDateTime);
+  const [startDate, setStartDate] = useState(initialDates.startDate);
+  const [endDate, setEndDate] = useState(initialDates.endDate);
+  const [rsvpDeadline, setRsvpDeadline] = useState(initialDates.rsvpDeadline);
   const [venueName, setVenueName] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
@@ -139,6 +162,11 @@ export default function EventsPage() {
     setCategory("wedding");
     setCustomCategory("");
     setCustomCategoryError("");
+    const nextDates = defaultEventDates();
+    setMinDateTime(nextDates.minDateTime);
+    setStartDate(nextDates.startDate);
+    setEndDate(nextDates.endDate);
+    setRsvpDeadline(nextDates.rsvpDeadline);
     setFunctionsToInitialize(["Welcome Dinner", "Main Ceremony"]);
     setNewFunctionName("");
     setFormError("");
@@ -174,6 +202,11 @@ export default function EventsPage() {
     const deadlineMs = new Date(rsvpDeadline).getTime();
     if (Number.isNaN(startMs) || Number.isNaN(endMs) || Number.isNaN(deadlineMs)) {
       setFormError("Please fill in valid start, end and RSVP deadline dates.");
+      return;
+    }
+    const nowFloorMs = Date.now() - 60_000;
+    if (startMs < nowFloorMs || deadlineMs < nowFloorMs) {
+      setFormError("Event start date and RSVP deadline must be today or a future date.");
       return;
     }
     if (endMs < startMs) {
@@ -557,6 +590,7 @@ export default function EventsPage() {
             <Input
               label="RSVP Deadline"
               type="datetime-local"
+              min={minDateTime}
               required
               value={rsvpDeadline}
               onChange={(e) => setRsvpDeadline(e.target.value)}
@@ -567,6 +601,7 @@ export default function EventsPage() {
             <Input
               label="Start Date / Time"
               type="datetime-local"
+              min={minDateTime}
               required
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -574,6 +609,7 @@ export default function EventsPage() {
             <Input
               label="End Date / Time"
               type="datetime-local"
+              min={startDate || minDateTime}
               required
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}

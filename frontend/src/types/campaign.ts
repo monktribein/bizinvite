@@ -72,6 +72,7 @@ export interface CampaignRecipient {
   guestName: string;
   mobile: string;
   status: RecipientStatus;
+  rsvpStatus?: "attending" | "declined" | "maybe" | "no_response" | "incomplete" | "cancelled";
   sentAt?: string;
   deliveredAt?: string;
   readAt?: string;
@@ -104,6 +105,10 @@ export interface CampaignMetrics {
   read: number;
   failed: number;
   suppressed: number;
+  attending?: number;
+  declined?: number;
+  maybe?: number;
+  noResponse?: number;
 }
 
 export type CampaignMediaType = "image" | "video";
@@ -142,6 +147,7 @@ export interface Campaign {
   /** Unset while a running campaign is still building its recipient list. */
   recipientsBuiltAt?: string;
   metrics: CampaignMetrics;
+  recipientNames?: string[];
   failureReason?: string;
   createdAt: string;
 }
@@ -154,6 +160,8 @@ export interface CampaignTargetSegment {
   groupIds?: string[];
   /** Only guests who have never received an invitation. */
   onlyUninvited?: boolean;
+  /** Only guests who have already received an invitation (resend waves). */
+  onlyInvited?: boolean;
   /** Explicitly selected guests; narrows the other filters (sent on create, returned by GET /campaigns/:id). */
   eventGuestIds?: string[];
   /** Returned by the API: how many guests were explicitly selected. */
@@ -163,6 +171,7 @@ export interface CampaignTargetSegment {
 /** Body for creating a campaign; mediaId comes from uploadCampaignMedia. */
 export type CreateCampaignInput = Partial<Omit<Campaign, "media">> & {
   mediaId?: string;
+  useBuiltInCard?: boolean;
   /** Only save the campaign; it is sent later with "Send now". */
   draft?: boolean;
 };

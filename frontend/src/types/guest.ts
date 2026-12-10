@@ -36,6 +36,10 @@ export interface Guest {
   mobileValid?: boolean;
   rsvpStatus: RSVPStatus;
   rsvpResponseTime?: string;
+  invitedAt?: string;
+  lastInvitedAt?: string;
+  invitationSentCount?: number;
+  invitationStatus?: "sent" | "not_invited";
   reminderStatus: ReminderStatus;
   checkInStatus: CheckInStatus;
   checkedInAt?: string;

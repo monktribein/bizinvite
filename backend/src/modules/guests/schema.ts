@@ -53,6 +53,14 @@ export const communicationChangeSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 
+export const bulkAssignSessionsSchema = z.object({
+  eventId: objectIdSchema,
+  eventGuestIds: z.array(objectIdSchema).min(1).max(2000),
+  sessionIds: z.array(objectIdSchema).max(30),
+  mode: z.enum(["replace", "add", "remove"]).default("replace"),
+});
+
 export type CreateGuestInput = z.infer<typeof createGuestSchema>;
 export type UpdateGuestInput = z.infer<typeof updateGuestSchema>;
 export type ListGuestsFilters = z.infer<typeof listGuestsQuerySchema>;
+export type BulkAssignSessionsInput = z.infer<typeof bulkAssignSessionsSchema>;

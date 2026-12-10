@@ -149,9 +149,20 @@ export function CampaignRecipientsModal({ campaign, onClose }: { campaign: Campa
                     <TableCell className="font-semibold text-slate-900">{r.guestName}</TableCell>
                     <TableCell className="font-mono">{formatPhone(r.mobile)}</TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_BADGE[r.status] ?? "default"} size="sm" className="capitalize">
-                        {r.status}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={STATUS_BADGE[r.status] ?? "default"} size="sm" className="capitalize">
+                          {r.status}
+                        </Badge>
+                        {r.rsvpStatus && r.rsvpStatus !== "no_response" && (
+                          <Badge
+                            variant={r.rsvpStatus === "attending" ? "success" : r.rsvpStatus === "declined" ? "danger" : "warning"}
+                            size="sm"
+                            className="capitalize"
+                          >
+                            RSVP: {r.rsvpStatus}
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-slate-500">{updated ? formatDate(updated) : "—"}</TableCell>
                     <TableCell className="text-slate-600 max-w-xs">{recipientDetail(r) || "—"}</TableCell>

@@ -129,6 +129,33 @@ describe("campaigns", () => {
     expect(await runDueJobs(new Date(Date.now() + 3700000))).toBe(1);
     expect((await Campaign.findOne({ _id: res.body.data.id, organizationId: t.org.id }))!.status).toBe("completed");
   });
+
+  it("never sends duplicate messages when a worker restarts mid-campaign", async () => {
+    const t = await setupTenant();
+    const event = await createEvent(t);
+    const tpl = await createApprovedTemplate(t.org.id);
+    await Promise.all([
+      createGuest(t, event.id, { name: "Guest 1", mobile: "+919850000001" }),
+      createGuest(t, event.id, { name: "Guest 2", mobile: "+919850000002" }),
+      createGuest(t, event.id, { name: "Guest 3", mobile: "+919850000003" }),
+      createGuest(t, event.id, { name: "Guest 4", mobile: "+919850000004" }),
+    ]);
+
+    const campaign = await launchCampaign(t, event.id, tpl.id);
+    // First worker sends 2 of 4 recipients, then "restarts" before completing
+    await dispatchCampaign({ organizationId: t.org.id, campaignId: campaign.id, generation: 0 }, 2);
+    expect(await Message.countDocuments({ organizationId: t.org.id, purpose: "campaign" })).toBe(2);
+
+    // Second worker (or restarted worker) picks up the campaign and finishes remaining recipients
+    await dispatchCampaign({ organizationId: t.org.id, campaignId: campaign.id, generation: 0 }, 10);
+    await dispatchCampaign({ organizationId: t.org.id, campaignId: campaign.id, generation: 0 }, 10);
+
+    const messages = await Message.find({ organizationId: t.org.id, purpose: "campaign" });
+    expect(messages).toHaveLength(4);
+    const uniqueRecipients = new Set(messages.map((m) => String(m.eventGuestId)));
+    expect(uniqueRecipients.size).toBe(4);
+    expect((await Campaign.findOne({ _id: campaign.id, organizationId: t.org.id }))!.status).toBe("completed");
+  });
 });
 
 describe("WhatsApp webhooks", () => {

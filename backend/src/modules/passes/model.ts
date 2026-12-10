@@ -15,6 +15,7 @@ const passSchema = new Schema(
     /** Inputs needed to re-derive the signed token for display/resend. */
     nonce: { type: String, required: true },
     issuedAllowedPax: { type: Number, required: true },
+    notBefore: { type: Date },
     expiresAt: { type: Date, required: true },
     status: { type: String, enum: PASS_STATUSES, default: "active" },
     /** The pass currently valid for this invitation (older ones are revoked). */

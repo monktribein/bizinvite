@@ -14,7 +14,12 @@ const venueSchema = z.object({
 const checkInConfigSchema = z.object({
   allowMultipleEntries: z.boolean().default(true),
   requirePassVerification: z.boolean().default(true),
+  requireConfirmedRsvpForEntry: z.boolean().default(false),
+  passValidFromHoursBefore: z.number().int().min(0).max(720).optional(),
+  passValidUntilHoursAfter: z.number().int().min(1).max(720).default(12),
   activeGates: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+  manualApprovalEnabled: z.boolean().default(true),
+  manualApprovalPartyThreshold: z.number().int().min(1).max(50).default(4),
 });
 
 const rsvpConfigSchema = z
@@ -26,6 +31,9 @@ const rsvpConfigSchema = z
     collectTransport: z.boolean(),
     collectArrivalDetails: z.boolean(),
     collectSpecialRequests: z.boolean(),
+    rsvpMode: z.enum(["flow", "buttons_and_link"]),
+    whatsappFlowId: z.string().trim().max(120),
+    whatsappFlowTemplateName: z.string().trim().max(120),
   })
   .partial();
 

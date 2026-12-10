@@ -13,6 +13,7 @@ export const targetSegmentSchema = z
     sessionIds: z.array(objectIdSchema).max(30).optional(),
     groupIds: z.array(objectIdSchema).max(100).optional(),
     onlyUninvited: z.boolean().optional(),
+    onlyInvited: z.boolean().optional(),
     /**
      * Explicitly selected invitations (the frontend "guest id"). Narrows the segment above:
      * only selected guests that also match every other filter and eligibility rule receive it.
@@ -36,11 +37,19 @@ export const createCampaignSchema = z.object({
   mediaId: objectIdSchema.optional(),
   /** Issue each guest's QR entry pass and send it with the invitation. */
   includePass: z.boolean().default(false),
+  /** Attach the built-in Aamantra Royal Invitation Card PNG automatically when no media is uploaded. */
+  useBuiltInCard: z.boolean().default(false),
+  /** Deliberate resend to already-invited guests; requires resendReason. */
+  isResend: z.boolean().default(false),
+  resendReason: z.string().trim().max(500).optional(),
   /**
    * The frontend "launch" flow creates and sends in one call: without scheduledFor the
    * campaign starts immediately. Pass draft=true to only save it.
    */
   draft: z.boolean().optional(),
+}).refine((d) => !d.isResend || Boolean(d.resendReason?.trim()), {
+  message: "A reason is required when resending an invitation",
+  path: ["resendReason"],
 });
 
 export const updateCampaignSchema = z
@@ -60,7 +69,11 @@ export const listCampaignsQuerySchema = z.object({
   status: z.enum(CAMPAIGN_STATUSES).optional(),
 });
 
-export const audiencePreviewSchema = z.object({ eventId: objectIdSchema, targetSegment: targetSegmentSchema });
+export const audiencePreviewSchema = z.object({
+  eventId: objectIdSchema,
+  targetSegment: targetSegmentSchema,
+  isResend: z.boolean().optional(),
+});
 
 export const recipientsQuerySchema = z.object({ status: z.enum(RECIPIENT_STATUSES).optional() });
 

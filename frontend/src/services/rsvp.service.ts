@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api/client";
 import { mockAdapter } from "@/lib/api/mock-adapter";
 import { isMockEnabled } from "./config";
-import { RSVPRecord, RSVPSummary } from "@/types/rsvp";
+import { FunctionRsvpSummary, RSVPRecord, RSVPSummary } from "@/types/rsvp";
 import { RSVPStatus } from "@/types/guest";
 
 export const rsvpService = {
@@ -21,7 +21,22 @@ export const rsvpService = {
     return response.data;
   },
 
-  async updateRSVP(guestId: string, status: RSVPStatus, count?: number, requirements?: RSVPRecord["requirements"]): Promise<RSVPRecord> {
+  async getFunctionSummary(eventId: string): Promise<FunctionRsvpSummary[]> {
+    if (isMockEnabled()) return [];
+    const response = await apiClient.get<FunctionRsvpSummary[]>("/api/v1/rsvps/functions", { eventId });
+    return response.data;
+  },
+
+  async updateRSVP(
+    guestId: string,
+    status: RSVPStatus,
+    count?: number,
+    requirements?: RSVPRecord["requirements"],
+    options?: {
+      reason?: string;
+      functions?: Array<{ sessionId: string; status: "attending" | "declined" | "maybe"; adultsCount: number; childrenCount: number }>;
+    }
+  ): Promise<RSVPRecord> {
     if (isMockEnabled()) {
       return mockAdapter.updateRSVP(guestId, status, count, requirements);
     }
@@ -29,6 +44,8 @@ export const rsvpService = {
       status,
       count,
       requirements,
+      ...(options?.reason ? { reason: options.reason } : {}),
+      ...(options?.functions?.length ? { functions: options.functions } : {}),
     });
     return response.data;
   },

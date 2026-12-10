@@ -20,7 +20,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, isLoading, router]);
 
   if (isLoading || !isAuthenticated) {
-    return <PageLoader label="Loading BizInvite..." />;
+    return <PageLoader label="Loading Aamantra..." />;
   }
 
   return (

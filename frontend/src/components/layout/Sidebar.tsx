@@ -42,7 +42,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-base font-bold text-slate-900 tracking-tight">BizInvite</span>
+              <span className="text-base font-bold text-slate-900 tracking-tight">Aamantra</span>
               <span className="block text-[10px] uppercase font-bold tracking-wider text-indigo-600">
                 Operations
               </span>

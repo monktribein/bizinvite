@@ -1,6 +1,6 @@
-# BizInvite backend
+# Aamantra backend
 
-REST API and background job scheduler for **BizInvite™ — Event Invitation, RSVP & Reminder Automation Platform**.
+REST API and background job scheduler for **Aamantra™ — Event Invitation, RSVP & Reminder Automation Platform**.
 
 Node.js · TypeScript · Express 5 · MongoDB Atlas (`bizinvite_db`) · Mongoose · WhatsApp Business Cloud API.
 A modular monolith: one Node.js process serves the API and runs background jobs (campaigns, reminders, imports,

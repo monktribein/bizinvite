@@ -5,6 +5,14 @@ import { Organization, TeamMember, WhatsAppConnectionStatus } from "@/types/orga
 import { AuditLog, ConsentRecord } from "@/types/audit";
 
 export const organizationService = {
+  async listOrganizations(): Promise<Organization[]> {
+    if (isMockEnabled()) {
+      return [await mockAdapter.getOrganization()];
+    }
+    const response = await apiClient.get<Organization[]>("/api/v1/organizations");
+    return response.data;
+  },
+
   async getOrganization(orgId: string): Promise<Organization> {
     if (isMockEnabled()) {
       return mockAdapter.getOrganization();

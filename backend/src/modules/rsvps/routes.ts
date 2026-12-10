@@ -7,4 +7,7 @@ export const rsvpsRouter = Router();
 
 rsvpsRouter.get("/", requirePermission("rsvp:view"), controller.list);
 rsvpsRouter.get("/summary", requirePermission("rsvp:view"), controller.summary);
+rsvpsRouter.get("/functions", requirePermission("rsvp:view"), controller.functionSummary);
+rsvpsRouter.get("/logistics", requirePermission("rsvp:view"), controller.logistics);
 rsvpsRouter.patch("/:guestId", requirePermission("rsvp:update"), controller.update);
+rsvpsRouter.patch("/:guestId/logistics", requirePermission("rsvp:update"), controller.updateLogistics);

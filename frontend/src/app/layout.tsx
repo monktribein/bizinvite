@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BizInvite - Event Invitation, RSVP & Reminder Automation",
+  title: "Aamantra - Event Invitation, RSVP & Reminder Automation",
   description: "Enterprise operations dashboard for event invitations, WhatsApp RSVP tracking, reminder workflows, and digital QR check-in.",
 };
 
@@ -24,7 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
         <AppProviders>{children}</AppProviders>
       </body>

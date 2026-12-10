@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { useAudiencePreview, useCampaigns } from "@/hooks/useCampaigns";
+import { useEvents } from "@/hooks/useEvents";
 import { useGuests } from "@/hooks/useGuests";
 import { GuestPicker } from "@/components/campaigns/GuestPicker";
 import { useAuth } from "@/lib/auth/context";
@@ -15,6 +16,7 @@ import { Modal } from "@/components/ui/Modal";
 import { CreateTemplateModal } from "@/components/campaigns/CreateTemplateModal";
 import { CampaignRecipientsModal } from "@/components/campaigns/CampaignRecipientsModal";
 import { WhatsAppStatusBanner } from "@/components/campaigns/WhatsAppStatusBanner";
+import { CardGalleryEditor } from "@/components/invitations/CardGalleryEditor";
 import { CAMPAIGN_STATUS_CONFIG } from "@/config/constants";
 import { formatDate } from "@/lib/utils/formatters";
 import { ApiError } from "@/lib/api/client";
@@ -77,6 +79,7 @@ function describeSegment(segment: CampaignTargetSegment): string {
   if (segment.onlyVip) parts.push("VIP only");
   if (segment.rsvpStatus) parts.push(`RSVP: ${segment.rsvpStatus}`);
   if (segment.onlyUninvited) parts.push("not yet invited");
+  if (segment.onlyInvited) parts.push("already invited (resend)");
   return parts.length ? parts.join(" • ") : "All guests";
 }
 
@@ -127,6 +130,7 @@ export default function CampaignsPage() {
   // New Campaign Launcher Modal State
   const [isNewCampaignModalOpen, setIsNewCampaignModalOpen] = useState(initialHandoff !== null);
   const [campaignName, setCampaignName] = useState("");
+  const [isCustomWaveName, setIsCustomWaveName] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [segmentChoice, setSegmentChoice] = useState<string>(initialHandoff ? "all" : "uninvited");
 
@@ -152,15 +156,44 @@ export default function CampaignsPage() {
 
   // The event's guests for the form's picker. A selection made for another event is ignored.
   const { guests: eventGuests, isLoading: isLoadingGuests } = useGuests(currentEventId);
+  const { events } = useEvents();
+  const currentEvent = events.find((e) => e.id === currentEventId);
+  const eventSessions = currentEvent?.sessions ?? [];
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  const toggleSessionId = (id: string) =>
+    setSelectedSessionIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
   const pickedIds = guestSelection && guestSelection.eventId === currentEventId ? guestSelection.eventGuestIds : [];
   const setPickedIds = (ids: string[]) => setGuestSelection({ eventId: currentEventId, eventGuestIds: ids });
   const usingSelection = audienceMode === "selected" && pickedIds.length > 0;
 
+  const waveNumber = campaigns.length + 1;
+  const selectedFnNames = eventSessions.filter((s) => selectedSessionIds.includes(s.id)).map((s) => s.name);
+  const audienceLabel = usingSelection
+    ? `Selected (${pickedIds.length})`
+    : segmentChoice === "uninvited"
+      ? "Uninvited"
+      : segmentChoice === "invited"
+        ? "Resend Invitation"
+        : segmentChoice === "all"
+          ? "All Guests"
+          : segmentChoice;
+  const scopeLabel = selectedFnNames.length > 0 ? selectedFnNames.join(", ") : audienceLabel;
+  const suggestedWaveName = `${currentEvent?.name || "Invitation"} — ${scopeLabel} · Wave ${waveNumber}`.slice(0, 120);
+
+  useEffect(() => {
+    if (isNewCampaignModalOpen && !isCustomWaveName) {
+      setCampaignName(suggestedWaveName);
+    }
+  }, [isNewCampaignModalOpen, isCustomWaveName, suggestedWaveName]);
+
   const buildTargetSegment = (): CampaignTargetSegment => {
     const segment: CampaignTargetSegment = {};
     if (segmentChoice === "uninvited") segment.onlyUninvited = true;
+    else if (segmentChoice === "invited") segment.onlyInvited = true;
     else if (segmentChoice !== "all") segment.category = segmentChoice;
     if (usingSelection) segment.eventGuestIds = pickedIds;
+    if (selectedSessionIds.length > 0) segment.sessionIds = selectedSessionIds;
     return segment;
   };
   const targetSegment = buildTargetSegment();
@@ -207,7 +240,9 @@ export default function CampaignsPage() {
   // Optional invitation image/video, uploaded as soon as it is picked
   const [campaignMedia, setCampaignMedia] = useState<CampaignMedia | null>(null);
   // Send each guest's QR entry pass with the invitation (issued by the backend at send time).
-  const [includePass, setIncludePass] = useState(true);
+  const [includePass, setIncludePass] = useState(false);
+  const [cardMode, setCardMode] = useState<"builtin" | "upload">("builtin");
+  const [showCardEditor, setShowCardEditor] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ url: string; type: CampaignMediaType; name: string } | null>(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState("");
@@ -278,6 +313,7 @@ export default function CampaignsPage() {
     ["IMAGE", "VIDEO", "DOCUMENT"].includes(selectedTemplate.headerType ?? "") &&
     !campaignMedia &&
     !selectedTemplate.headerMediaUrl &&
+    !(cardMode === "builtin" && selectedTemplate.headerType === "IMAGE") &&
     !(includePass && selectedTemplate.headerType === "IMAGE");
 
   // How the QR pass reaches the guest: as the IMAGE header, or as the pass code / link in the text.
@@ -290,6 +326,9 @@ export default function CampaignsPage() {
   const passUndeliverable = includePass && !!selectedTemplate && selectedTemplate.source !== "local" && !qrAsHeader && !passInText;
 
   const [isSubmitting, setIsSubmitting] = useState<"send" | "draft" | null>(null);
+  const [isResend, setIsResend] = useState(false);
+  const [resendReason, setResendReason] = useState("");
+  const effectiveIsResend = isResend || segmentChoice === "invited";
 
   const submitCampaign = async (draft: boolean) => {
     if (!selectedTemplate || selectedTemplate.approvalStatus !== "APPROVED") {
@@ -298,6 +337,10 @@ export default function CampaignsPage() {
     }
     if (!campaignName.trim()) {
       setLaunchError("Give the campaign a name.");
+      return;
+    }
+    if (effectiveIsResend && !resendReason.trim()) {
+      setLaunchError("Enter a reason for resending the invitation.");
       return;
     }
     if (audienceBlocked) {
@@ -313,7 +356,10 @@ export default function CampaignsPage() {
         name: campaignName,
         templateId: selectedTemplate.id,
         mediaId: campaignMedia?.id,
+        useBuiltInCard: cardMode === "builtin",
         includePass,
+        isResend: effectiveIsResend || undefined,
+        resendReason: effectiveIsResend ? resendReason.trim() : undefined,
         draft: draft || undefined,
         scheduledFor: !draft && scheduleChoice === "later" ? new Date(scheduledDateTime).toISOString() : undefined,
         targetSegment,
@@ -333,6 +379,8 @@ export default function CampaignsPage() {
     }
     closeCampaignModal();
     setCampaignName("");
+    setIsResend(false);
+    setResendReason("");
   };
 
   const handleLaunchCampaign = (e: React.FormEvent) => {
@@ -400,6 +448,14 @@ export default function CampaignsPage() {
       {/* TAB 1: CAMPAIGNS LIST */}
       {activeTab === "campaigns" && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-500">
+              Delivery, Read / Opened, and WhatsApp RSVP updates sync automatically via Meta webhooks (requires a public HTTPS webhook URL, not localhost) or when guests RSVP on their invitation link.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetchCampaigns()} className="text-xs shrink-0">
+              <RefreshCw className="w-3.5 h-3.5 mr-1" /> Refresh Status
+            </Button>
+          </div>
           {actionError && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {actionError}
@@ -436,6 +492,25 @@ export default function CampaignsPage() {
                           Template: <span className="font-mono font-medium text-slate-700">{camp.templateName}</span> • Target:{" "}
                           {describeSegment(camp.targetSegment)}
                         </p>
+                        {camp.recipientNames && camp.recipientNames.length > 0 && (
+                          <p className="text-xs text-slate-700 mt-0.5">
+                            <span className="font-semibold text-slate-500">
+                              {camp.recipientNames.length === 1 ? "Guest:" : "Guests:"}
+                            </span>{" "}
+                            <span className="font-semibold text-slate-900">
+                              {camp.recipientNames.slice(0, 3).join(", ")}
+                            </span>
+                            {(camp.metrics?.totalTargeted ?? 0) > camp.recipientNames.slice(0, 3).length && (
+                              <button
+                                type="button"
+                                onClick={() => setRecipientsCampaign(camp)}
+                                className="ml-1 text-indigo-600 hover:underline font-medium cursor-pointer"
+                              >
+                                +{(camp.metrics?.totalTargeted ?? 0) - camp.recipientNames.slice(0, 3).length} more
+                              </button>
+                            )}
+                          </p>
+                        )}
                         {camp.failureReason && (
                           <p className="text-xs text-rose-700 mt-0.5 flex items-center gap-1">
                             <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {camp.failureReason}
@@ -542,6 +617,21 @@ export default function CampaignsPage() {
                         <span className="text-[10px] uppercase font-bold text-rose-500">Failed</span>
                         <p className="text-base font-bold text-rose-700">{camp.metrics?.failed || 0}</p>
                       </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-500">RSVP Responses:</span>
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 font-semibold text-emerald-700">
+                        Accepted: {camp.metrics?.attending ?? 0}
+                      </span>
+                      <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 font-semibold text-rose-700">
+                        Declined: {camp.metrics?.declined ?? 0}
+                      </span>
+                      <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 font-semibold text-amber-700">
+                        Maybe: {camp.metrics?.maybe ?? 0}
+                      </span>
+                      <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 font-semibold text-slate-600">
+                        Pending: {camp.metrics?.noResponse ?? 0}
+                      </span>
                     </div>
                   </div>
                 </Card>
@@ -693,13 +783,38 @@ export default function CampaignsPage() {
         maxWidth="3xl"
       >
         <form onSubmit={handleLaunchCampaign} className="space-y-4">
-          <Input
-            label="Campaign Wave Name"
-            required
-            value={campaignName}
-            onChange={(e) => setCampaignName(e.target.value)}
-            placeholder="e.g. VIP Wave 1 - Formal Invitation"
-          />
+          <div className="space-y-1.5">
+            <Input
+              label="Campaign Wave Name"
+              required
+              value={campaignName}
+              onChange={(e) => {
+                setIsCustomWaveName(true);
+                setCampaignName(e.target.value);
+              }}
+              placeholder="e.g. VIP Wave 1 - Formal Invitation"
+            />
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-slate-500">Auto-suggested:</span>
+              {[
+                suggestedWaveName,
+                `${currentEvent?.name || "Event"} — Formal Invitation · Wave ${waveNumber}`,
+                `${currentEvent?.name || "Event"} — VIP Wave ${waveNumber}`,
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setIsCustomWaveName(preset !== suggestedWaveName);
+                    setCampaignName(preset.slice(0, 120));
+                  }}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 cursor-pointer"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -746,12 +861,14 @@ export default function CampaignsPage() {
               >
                 {usingSelection ? (
                   <>
-                    <option value="all">No extra filter: all selected guests</option>
+                    <option value="all">No extra filter: all selected guests (send or resend)</option>
                     <option value="uninvited">Only selected guests not yet invited</option>
+                    <option value="invited">Only selected guests already invited (Resend)</option>
                   </>
                 ) : (
                   <>
                     <option value="uninvited">All guests not yet invited</option>
+                    <option value="invited">Already invited guests (Resend updated card)</option>
                     <option value="all">All guests (including already invited)</option>
                   </>
                 )}
@@ -763,6 +880,47 @@ export default function CampaignsPage() {
               </select>
             </div>
           </div>
+
+          {eventSessions.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Applicable Functions {selectedSessionIds.length > 0 ? `(${selectedSessionIds.length} selected)` : "(All functions)"}
+                </span>
+                {selectedSessionIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSessionIds([])}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    Select all / Clear filter
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {eventSessions.map((fn) => {
+                  const active = selectedSessionIds.includes(fn.id);
+                  return (
+                    <button
+                      key={fn.id}
+                      type="button"
+                      onClick={() => toggleSessionId(fn.id)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                        active
+                          ? "border-indigo-600 bg-indigo-600 text-white"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {fn.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Selects who receives this invitation. Each guest&apos;s message still lists all of their assigned functions (one invitation per guest).
+              </p>
+            </div>
+          )}
 
           {/* Audience: segment, or the guests selected on the Guests page */}
           <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
@@ -807,6 +965,9 @@ export default function CampaignsPage() {
                 ) : audience ? (
                   <>
                     <b className="text-slate-900">{audience.eligible}</b> guest{audience.eligible === 1 ? "" : "s"} will receive this invitation
+                    {(audience.alreadyInvitedSkipped ?? 0) > 0 && (
+                      <> • <span className="text-amber-700 font-medium">{audience.alreadyInvitedSkipped} already invited skipped</span></>
+                    )}
                     {Object.entries(audience.suppressed).some(([, n]) => n) && (
                       <>
                         {" "}
@@ -822,6 +983,27 @@ export default function CampaignsPage() {
                 ) : null}
               </p>
             )}
+
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={effectiveIsResend}
+                  onChange={(e) => setIsResend(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                Resend invitation to already-invited guests (requires reason)
+              </label>
+              {effectiveIsResend && (
+                <Input
+                  label="Resend Reason (Audited)"
+                  value={resendReason}
+                  onChange={(e) => setResendReason(e.target.value)}
+                  placeholder="e.g. Updated venue/card details or guest requested copy"
+                  required
+                />
+              )}
+            </div>
           </div>
 
           {/* QR entry pass */}
@@ -858,58 +1040,133 @@ export default function CampaignsPage() {
             )}
           </div>
 
-          {/* Invitation Media (optional) */}
-          <div className="rounded-xl border border-slate-200 p-3 bg-white space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-1">
+          {/* Invitation Card / Media */}
+          <div className="rounded-xl border border-slate-200 p-3 bg-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Invitation Image / Video (Optional)
+                Invitation Card
               </span>
-              <span className="text-[11px] text-slate-500">
-                Image JPEG/PNG up to {CAMPAIGN_MEDIA_LIMITS.image.label} • Video MP4/3GP up to {CAMPAIGN_MEDIA_LIMITS.video.label}
-              </span>
-            </div>
-
-            {mediaPreview ? (
-              <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
-                {mediaPreview.type === "video" ? (
-                  <video src={mediaPreview.url} className="h-16 w-24 rounded object-cover bg-black" muted />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaPreview.url} alt="Invitation attachment preview" className="h-16 w-24 rounded object-cover" />
-                )}
-                <div className="flex-1 min-w-0 text-xs">
-                  <p className="font-semibold text-slate-800 truncate">{mediaPreview.name}</p>
-                  <p className="text-slate-500">
-                    {isUploadingMedia
-                      ? "Uploading..."
-                      : campaignMedia && `${campaignMedia.type === "video" ? "Video" : "Image"} • ${formatFileSize(campaignMedia.size)}`}
-                  </p>
-                </div>
+              <div className="flex gap-1.5" role="radiogroup" aria-label="Invitation card mode">
                 <button
                   type="button"
-                  onClick={clearMedia}
-                  disabled={isUploadingMedia}
-                  aria-label="Remove attachment"
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200 disabled:opacity-50 cursor-pointer"
+                  role="radio"
+                  aria-checked={cardMode === "builtin"}
+                  onClick={() => {
+                    setCardMode("builtin");
+                    if (mediaPreview || campaignMedia) clearMedia();
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    cardMode === "builtin"
+                      ? "border-amber-700 bg-amber-50 text-amber-900"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
                 >
-                  <X className="w-4 h-4" />
+                  Built-in Royal Card (Default)
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={cardMode === "upload"}
+                  onClick={() => setCardMode("upload")}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    cardMode === "upload"
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  Upload Image / Video
                 </button>
               </div>
+            </div>
+
+            {cardMode === "builtin" ? (
+              <>
+              <div className="rounded-xl bg-[#1f1916] p-3 flex items-center gap-3">
+                <div className="w-28 shrink-0 rounded-lg bg-[#fcf9f2] p-1.5 shadow">
+                  <div className="rounded border border-[#c59d5f] px-2 py-2.5 text-center bg-[#fffdf9]">
+                    <p className="text-[8px] tracking-widest text-[#8c6239] uppercase">|| Shree Ganeshaya ||</p>
+                    <p className="text-xs font-bold text-[#8c6239] mt-1 truncate">{currentEvent?.name || "Wedding Event"}</p>
+                    <p className="text-[9px] text-[#3a2e26] mt-0.5 truncate">
+                      {currentEvent?.startDate ? formatDate(currentEvent.startDate) : ""}
+                    </p>
+                    <div className="mt-1.5 inline-block rounded-full bg-[#8c6239] px-2 py-0.5 text-[8px] text-white">
+                      Map &amp; Details
+                    </div>
+                  </div>
+                </div>
+                <div className="text-xs text-amber-100 space-y-1.5 flex-1">
+                  <p className="font-semibold text-[#f3d9a4]">Built-in Card Active ({currentEvent?.category || "wedding"})</p>
+                  <p className="text-[11px] text-amber-200/80">
+                    WhatsApp-ready PNG card generated automatically.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setShowCardEditor((v) => !v)}
+                      className="underline font-semibold text-white cursor-pointer"
+                    >
+                      {showCardEditor ? "Hide Card Gallery & Editor" : "Choose Sample Card / Edit Details"}
+                    </button>
+                  </p>
+                </div>
+              </div>
+              {showCardEditor && currentEvent && (
+                <div className="pt-2 border-t border-slate-200">
+                  <CardGalleryEditor event={currentEvent} />
+                </div>
+              )}
+              </>
             ) : (
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-600 hover:border-indigo-500 hover:text-indigo-600">
-                <Upload className="w-4 h-4" />
-                Attach an image or video
-                <input type="file" accept={MEDIA_ACCEPT} onChange={handleMediaSelected} className="hidden" />
-              </label>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[11px] font-medium text-slate-600">Custom Artwork Attachment</span>
+                  <span className="text-[11px] text-slate-500">
+                    Image JPEG/PNG up to {CAMPAIGN_MEDIA_LIMITS.image.label} • Video MP4/3GP up to {CAMPAIGN_MEDIA_LIMITS.video.label}
+                  </span>
+                </div>
+
+                {mediaPreview ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                    {mediaPreview.type === "video" ? (
+                      <video src={mediaPreview.url} className="h-16 w-24 rounded object-cover bg-black" muted />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={mediaPreview.url} alt="Invitation attachment preview" className="h-16 w-24 rounded object-cover" />
+                    )}
+                    <div className="flex-1 min-w-0 text-xs">
+                      <p className="font-semibold text-slate-800 truncate">{mediaPreview.name}</p>
+                      <p className="text-slate-500">
+                        {isUploadingMedia
+                          ? "Uploading..."
+                          : campaignMedia && `${campaignMedia.type === "video" ? "Video" : "Image"} • ${formatFileSize(campaignMedia.size)}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearMedia}
+                      disabled={isUploadingMedia}
+                      aria-label="Remove attachment"
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200 disabled:opacity-50 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-xs font-medium text-slate-600 hover:border-indigo-500 hover:text-indigo-600">
+                    <Upload className="w-4 h-4" />
+                    Attach an image or video
+                    <input type="file" accept={MEDIA_ACCEPT} onChange={handleMediaSelected} className="hidden" />
+                  </label>
+                )}
+
+                {mediaError && <p className="text-xs text-rose-600">{mediaError}</p>}
+              </>
             )}
 
-            {mediaError && <p className="text-xs text-rose-600">{mediaError}</p>}
             {headerMediaMissing && (
               <p className="text-xs text-amber-700 flex items-start gap-1">
                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                 {selectedTemplate?.headerType === "DOCUMENT"
                   ? "This template was approved with a DOCUMENT header: set its document link in Map Fields before sending."
-                  : `This template was approved with ${selectedTemplate?.headerType === "VIDEO" ? "a VIDEO" : "an IMAGE"} header: attach one to send it.`}
+                  : `This template was approved with ${selectedTemplate?.headerType === "VIDEO" ? "a VIDEO" : "an IMAGE"} header: switch to Upload Image / Video to attach one.`}
               </p>
             )}
             {mediaTemplateMismatch && (

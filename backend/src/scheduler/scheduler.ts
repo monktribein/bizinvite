@@ -13,7 +13,10 @@ export interface SchedulerOptions {
 }
 
 /** Singleton recurring jobs: one document each, rescheduled by its processor after every run. */
-const RECURRING_JOBS = [{ type: "reminder.plan" as const, dedupeKey: "system:reminder.plan" }];
+const RECURRING_JOBS = [
+  { type: "reminder.plan" as const, dedupeKey: "system:reminder.plan" },
+  { type: "daily.attendance-plan" as const, dedupeKey: "system:daily.attendance-plan" },
+];
 
 /** Creates the recurring jobs if missing, and revives them if they ever stopped. Safe to run from many processes. */
 export async function ensureRecurringJobs(now = new Date()): Promise<void> {

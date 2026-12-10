@@ -20,6 +20,7 @@ export function buildVariableContext(input: {
   organizationName?: string;
   sessionNames?: string[];
   pass?: { passCode: string; url?: string };
+  guestPortalUrl?: string;
 }): VariableContext {
   const { event } = input;
   const tz = event.timezone ?? "Asia/Kolkata";
@@ -39,5 +40,6 @@ export function buildVariableContext(input: {
     organization_name: input.organizationName ?? "",
     pass_code: input.pass?.passCode ?? "",
     pass_url: input.pass?.url ?? "",
+    guest_portal_url: input.guestPortalUrl ?? "",
   };
 }

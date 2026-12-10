@@ -41,7 +41,7 @@ export async function exportJobStatus(organizationId: string, jobId: string) {
 export async function runExportJob(data: { organizationId: string; type: ExportType; format: ExportFormat; eventId?: string | null }, jobId: string) {
   const source = await buildExport(data.type, data.organizationId, data.eventId ?? undefined);
   const buffer = await renderExport(source, data.format, data.type);
-  const fileName = `bizinvite_${data.type}_${new Date().toISOString().slice(0, 10)}.${data.format}`;
+  const fileName = `aamantra_${data.type}_${new Date().toISOString().slice(0, 10)}.${data.format}`;
   const key = `exports/${data.organizationId}/${jobId}.${data.format}`;
   await getStorage().put(key, buffer, CONTENT_TYPES[data.format]);
   return { key, fileName, bytes: buffer.length };

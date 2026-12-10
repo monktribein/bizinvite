@@ -16,6 +16,8 @@ export interface PassTokenPayload {
   g: string;
   /** allowed pax at issue */
   x: number;
+  /** not-before, epoch seconds (optional) */
+  nbf?: number;
   /** expiry, epoch seconds */
   exp: number;
   /** nonce: rotating it invalidates previously issued tokens */
@@ -30,7 +32,9 @@ export function signPassToken(payload: PassTokenPayload, secret = env.QR_SIGNING
   return `${VERSION}.${body}.${signature}`;
 }
 
-export type TokenCheck = { valid: true; payload: PassTokenPayload } | { valid: false; reason: "malformed" | "bad_signature" | "expired" };
+export type TokenCheck =
+  | { valid: true; payload: PassTokenPayload }
+  | { valid: false; reason: "malformed" | "bad_signature" | "expired" | "not_yet_valid" };
 
 export function verifyPassToken(token: string, now = new Date(), secret = env.QR_SIGNING_SECRET): TokenCheck {
   const parts = token.split(".");
@@ -44,6 +48,7 @@ export function verifyPassToken(token: string, now = new Date(), secret = env.QR
     return { valid: false, reason: "malformed" };
   }
   if (typeof payload.p !== "string" || typeof payload.exp !== "number") return { valid: false, reason: "malformed" };
+  if (typeof payload.nbf === "number" && payload.nbf * 1000 > now.getTime()) return { valid: false, reason: "not_yet_valid" };
   if (payload.exp * 1000 < now.getTime()) return { valid: false, reason: "expired" };
   return { valid: true, payload };
 }

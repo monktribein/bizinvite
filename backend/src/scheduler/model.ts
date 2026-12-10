@@ -18,6 +18,14 @@ export const JOB_TYPES = [
   "import.commit",
   /** Builds a report file and uploads it to object storage. */
   "report.export",
+  /** Renders a personalized invitation card asset for one guest. */
+  "invitation.render-card",
+  /** Recurring system job: plans morning-of-function attendance checks. */
+  "daily.attendance-plan",
+  /** Sends a morning-of-function attendance check to one guest. */
+  "daily.attendance-send",
+  /** Places an automated confirmation voice call (or mock call) to a pending guest. */
+  "voice.call-dispatch",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 

@@ -49,8 +49,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const currentUser = await authService.getCurrentUser();
           setUser(currentUser);
           if (currentUser.organizationId) {
+            if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", currentUser.organizationId);
             const org = await organizationService.getOrganization(currentUser.organizationId);
             setOrganization(org);
+          } else if (currentUser.role === "PLATFORM_SUPER_ADMIN") {
+            const savedOrgId = typeof window !== "undefined" ? localStorage.getItem("bizinvite_current_org_id") : null;
+            if (savedOrgId) {
+              const org = await organizationService.getOrganization(savedOrgId);
+              setOrganization(org);
+            } else {
+              const orgs = await organizationService.listOrganizations();
+              if (orgs.length > 0) {
+                if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", orgs[0].id);
+                setOrganization(orgs[0]);
+              }
+            }
           }
         }
       } catch (err) {
@@ -59,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.removeItem("bizinvite_access_token");
           localStorage.removeItem("bizinvite_refresh_token");
           localStorage.removeItem("bizinvite_current_user_email");
+          localStorage.removeItem("bizinvite_current_org_id");
         }
         setUser(null);
         setOrganization(null);
@@ -82,8 +96,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem("bizinvite_refresh_token", response.tokens.refreshToken);
       }
       if (response.user.organizationId) {
+        if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", response.user.organizationId);
         const org = await organizationService.getOrganization(response.user.organizationId);
         setOrganization(org);
+      } else if (response.user.role === "PLATFORM_SUPER_ADMIN") {
+        const orgs = await organizationService.listOrganizations();
+        if (orgs.length > 0) {
+          if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", orgs[0].id);
+          setOrganization(orgs[0]);
+        }
       }
     } finally {
       setIsLoading(false);
@@ -94,6 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authService.logout();
     } finally {
+      if (typeof window !== "undefined") localStorage.removeItem("bizinvite_current_org_id");
       setUser(null);
       setOrganization(null);
       router.push("/login");

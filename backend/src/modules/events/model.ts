@@ -37,7 +37,12 @@ const eventSchema = new Schema(
     checkInConfig: {
       allowMultipleEntries: { type: Boolean, default: true },
       requirePassVerification: { type: Boolean, default: true },
+      requireConfirmedRsvpForEntry: { type: Boolean, default: false },
+      passValidFromHoursBefore: { type: Number, min: 0, max: 720 },
+      passValidUntilHoursAfter: { type: Number, default: 12, min: 1, max: 720 },
       activeGates: { type: [String], default: [] },
+      manualApprovalEnabled: { type: Boolean, default: true },
+      manualApprovalPartyThreshold: { type: Number, default: 4, min: 1, max: 50 },
     },
     /** Which RSVP details this event collects. Nothing beyond the headcount is forced on every event. */
     rsvpConfig: {
@@ -48,6 +53,9 @@ const eventSchema = new Schema(
       collectTransport: { type: Boolean, default: false },
       collectArrivalDetails: { type: Boolean, default: false },
       collectSpecialRequests: { type: Boolean, default: true },
+      rsvpMode: { type: String, enum: ["flow", "buttons_and_link"], default: "buttons_and_link" },
+      whatsappFlowId: { type: String },
+      whatsappFlowTemplateName: { type: String },
     },
     reminderConfig: {
       enabled: { type: Boolean, default: true },
@@ -58,6 +66,33 @@ const eventSchema = new Schema(
     communication: {
       /** Approved template used to deliver digital passes. */
       passTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
+    },
+    /** Saved digital invitation card selection and editor fields for this event. */
+    invitationCard: {
+      type: new Schema(
+        {
+          templateId: { type: Schema.Types.ObjectId, ref: "SystemCardTemplate" },
+          templateSlug: { type: String },
+          language: { type: String, enum: ["en", "hi", "bilingual"], default: "bilingual" },
+          personalizeName: { type: Boolean, default: true },
+          fieldValues: {
+            hostNames: { type: String, maxlength: 200 },
+            eventTitle: { type: String, maxlength: 200 },
+            dateText: { type: String, maxlength: 120 },
+            timeText: { type: String, maxlength: 120 },
+            venueText: { type: String, maxlength: 250 },
+            mapUrl: { type: String, maxlength: 500 },
+            functionsText: { type: String, maxlength: 400 },
+            customMessage: { type: String, maxlength: 500 },
+            speakerLine: { type: String, maxlength: 200 },
+            dressCode: { type: String, maxlength: 120 },
+            sevadarContact: { type: String, maxlength: 200 },
+          },
+          updatedAt: { type: Date },
+        },
+        { _id: false }
+      ),
+      default: undefined,
     },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },

@@ -18,6 +18,7 @@ export const SUPPORTED_VARIABLES = [
   "organization_name",
   "pass_code",
   "pass_url",
+  "guest_portal_url",
 ] as const;
 export type TemplateVariable = (typeof SUPPORTED_VARIABLES)[number];
 
@@ -90,7 +91,13 @@ export function buildTemplateComponents(
     "variables" | "namedParameters" | "parameterNames" | "headerType" | "headerMediaUrl" | "headerParameterName" | "headerVariable" | "buttons"
   >,
   context: VariableContext,
-  options: { eventGuestId?: string; headerMediaUrl?: string; headerMedia?: { type: "image" | "video"; id: string } } = {}
+  options: {
+    eventGuestId?: string;
+    headerMediaUrl?: string;
+    headerMedia?: { type: "image" | "video"; id: string };
+    flowToken?: string;
+    flowActionData?: Record<string, unknown>;
+  } = {}
 ): TemplateComponent[] {
   const components: TemplateComponent[] = [];
 
@@ -136,6 +143,23 @@ export function buildTemplateComponents(
         sub_type: "url",
         index: String(index),
         parameters: [{ type: "text", text: context[button.urlVariable] || "-" }],
+      });
+      return;
+    }
+    if (button.type === "FLOW" && options.flowToken) {
+      components.push({
+        type: "button",
+        sub_type: "flow",
+        index: String(index),
+        parameters: [
+          {
+            type: "action",
+            action: {
+              flow_token: options.flowToken,
+              ...(options.flowActionData ? { flow_action_data: options.flowActionData } : {}),
+            },
+          },
+        ],
       });
       return;
     }

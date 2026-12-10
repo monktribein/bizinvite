@@ -14,6 +14,14 @@ export const inboundMessageSchema = z.object({
     .object({
       type: z.string().max(40).optional(),
       button_reply: z.object({ id: z.string().max(256), title: z.string().max(256).optional() }).optional(),
+      list_reply: z.object({ id: z.string().max(256), title: z.string().max(256).optional(), description: z.string().max(512).optional() }).optional(),
+      nfm_reply: z
+        .object({
+          response_json: z.string().max(16384),
+          body: z.string().max(1024).optional(),
+          name: z.string().max(120).optional(),
+        })
+        .optional(),
     })
     .optional(),
   context: z.object({ id: idString.optional(), from: z.string().max(20).optional() }).optional(),

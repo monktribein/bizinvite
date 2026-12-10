@@ -18,6 +18,8 @@ const campaignSchema = new Schema(
       groupIds: [{ type: Schema.Types.ObjectId, ref: "GuestGroup" }],
       /** Only guests who have never received an invitation message. */
       onlyUninvited: { type: Boolean },
+      /** Only guests who have already received at least one invitation (for resend waves). */
+      onlyInvited: { type: Boolean },
       /** Explicit guest selection; narrows the other filters instead of replacing them. */
       eventGuestIds: { type: [{ type: Schema.Types.ObjectId, ref: "EventGuest" }], default: undefined },
     },
@@ -41,6 +43,13 @@ const campaignSchema = new Schema(
     },
     /** Attach each guest's QR entry pass (issued on send) to the invitation. */
     includePass: { type: Boolean, default: false },
+    /** Use the event's saved built-in card template (per-guest or shared). */
+    useBuiltInCard: { type: Boolean, default: false },
+    /** Immutable snapshot of the event's saved card config at campaign creation time. */
+    invitationCardSnapshot: { type: Schema.Types.Mixed, default: undefined },
+    /** True when this campaign is a deliberate resend to already-invited guests. */
+    isResend: { type: Boolean, default: false },
+    resendReason: { type: String },
     scheduledFor: { type: Date },
     startedAt: { type: Date },
     completedAt: { type: Date },

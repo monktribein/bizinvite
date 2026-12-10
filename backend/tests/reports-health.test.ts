@@ -41,7 +41,7 @@ describe("reports", () => {
     const csv = await t.api.get(`/api/v1/reports/rsvp_breakdown/export?eventId=${event.id}&format=csv`);
     expect(csv.status).toBe(200);
     expect(csv.headers["content-type"]).toContain("text/csv");
-    expect(csv.headers["content-disposition"]).toMatch(/^attachment; filename="bizinvite_rsvp_breakdown_.*\.csv"$/);
+    expect(csv.headers["content-disposition"]).toMatch(/^attachment; filename="aamantra_rsvp_breakdown_.*\.csv"$/);
     expect(csv.text).toContain("Guest,Mobile");
     expect(csv.text).toContain(`"'=HYPERLINK(""evil"")"`);
 

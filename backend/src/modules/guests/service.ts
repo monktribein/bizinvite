@@ -1,19 +1,21 @@
 import { Errors } from "../../common/errors/app-error";
 import type { ActorContext } from "../../common/utils/context";
-import { isDuplicateKeyError } from "../../common/utils/model";
+import { isDuplicateKeyError, toObjectId } from "../../common/utils/model";
 import { normalizeMobile } from "../../common/utils/mobile";
 import { searchRegex } from "../../common/utils/text";
 import type { Pagination } from "../../common/validators/common";
 import { recordAudit } from "../audit";
+import { assertGuestCapacity } from "../billing/entitlements.service";
 import { findEventOrThrow } from "../events/service";
 import { GuestGroup } from "../guest-groups/model";
 import { Organization } from "../organizations/model";
 import { cancelPendingRemindersForGuests } from "../reminder-rules/service";
+import { cancelRemovedFunctions, notifyAddedFunctions } from "../rsvps/schedule-updates.service";
 import { EventSession } from "../sessions/model";
 import { recordConsent } from "./consent.service";
 import { EventGuest, EventGuestDoc, Guest, GuestDoc } from "./model";
 import { guestRepository } from "./repository";
-import type { CreateGuestInput, ListGuestsFilters, UpdateGuestInput } from "./schema";
+import type { BulkAssignSessionsInput, CreateGuestInput, ListGuestsFilters, UpdateGuestInput } from "./schema";
 
 /** Frontend `Guest` shape: one invitation joined with its contact. */
 export function toGuestDto(invitation: EventGuestDoc, contact: GuestDoc | undefined, groupName?: string) {
@@ -41,6 +43,11 @@ export function toGuestDto(invitation: EventGuestDoc, contact: GuestDoc | undefi
     optedOut: contact?.optedOut ?? false,
     communicationSuppressed: contact?.communicationSuppressed ?? false,
     mobileValid: contact?.mobileValid ?? true,
+    invitedAt: invitation.invitedAt?.toISOString(),
+    lastInvitedAt: (invitation.lastInvitedAt ?? invitation.invitedAt)?.toISOString(),
+    invitationSentCount: invitation.invitationSentCount ?? (invitation.invitedAt ? 1 : 0),
+    invitationStatus:
+      invitation.invitedAt || (invitation.invitationSentCount ?? 0) > 0 ? ("sent" as const) : ("not_invited" as const),
     rsvpStatus: invitation.rsvpStatus,
     rsvpResponseTime: invitation.rsvpResponseTime?.toISOString(),
     reminderStatus: invitation.reminderStatus,
@@ -120,6 +127,7 @@ export async function getGuest(organizationId: string, eventGuestId: string) {
 
 export async function createGuest(actor: ActorContext, input: CreateGuestInput) {
   const event = await findEventOrThrow(actor.organizationId, input.eventId);
+  await assertGuestCapacity(actor.organizationId, input.eventId, 1);
   const mobile = normalizeMobile(input.mobile, await defaultCountryCode(actor.organizationId));
   if (!mobile.valid) throw Errors.validation("Invalid mobile number", { mobile: [mobile.error] });
   await assertSessions(actor.organizationId, input.eventId, input.invitedSessionIds);
@@ -227,10 +235,37 @@ export async function updateGuest(actor: ActorContext, eventGuestId: string, cha
     invitation.allowedCompanions = allowedCompanions;
     if (invitation.confirmedCompanions > allowedCompanions) invitation.confirmedCompanions = allowedCompanions;
   }
+  const prevSessionIds = (invitation.invitedSessionIds ?? []).map(String);
   if (invitedSessionIds !== undefined) invitation.set("invitedSessionIds", invitedSessionIds);
   if (groupId !== undefined) invitation.set("groupId", groupId ?? undefined);
   if (notes !== undefined) invitation.notes = notes;
   await invitation.save();
+
+  if (invitedSessionIds !== undefined) {
+    const nextSet = new Set(invitedSessionIds.map(String));
+    const prevSet = new Set(prevSessionIds);
+    const added = invitedSessionIds.map(String).filter((id) => !prevSet.has(id));
+    const removed = prevSessionIds.filter((id) => !nextSet.has(id));
+    if (added.length > 0 && invitation.invitedAt) {
+      await notifyAddedFunctions({
+        organizationId: actor.organizationId,
+        eventId: String(invitation.eventId),
+        invitation,
+        addedSessionIds: added,
+        actor,
+      });
+    }
+    if (removed.length > 0) {
+      await cancelRemovedFunctions({
+        organizationId: actor.organizationId,
+        eventId: String(invitation.eventId),
+        invitation,
+        removedSessionIds: removed,
+        reason: "Function removed from guest invitation",
+        actor,
+      });
+    }
+  }
 
   // Keep denormalized copies on every invitation of this contact in sync.
   await EventGuest.updateMany(
@@ -264,4 +299,90 @@ export async function cancelInvitation(actor: ActorContext, eventGuestId: string
     details: `Cancelled invitation for ${invitation.name}`,
   });
   return getGuest(actor.organizationId, eventGuestId);
+}
+
+/** Bulk-assigns (replace, add, or remove) event functions on selected guest invitations. */
+export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignSessionsInput) {
+  await findEventOrThrow(actor.organizationId, input.eventId);
+  await assertSessions(actor.organizationId, input.eventId, input.sessionIds);
+
+  const sessionObjectIds = input.sessionIds.map(toObjectId);
+  const filter = {
+    organizationId: actor.organizationId,
+    eventId: input.eventId,
+    _id: { $in: input.eventGuestIds.map(toObjectId) },
+  };
+
+  let update: Record<string, unknown>;
+  if (input.mode === "add") {
+    update = { $addToSet: { invitedSessionIds: { $each: sessionObjectIds } } };
+  } else if (input.mode === "remove") {
+    update = { $pull: { invitedSessionIds: { $in: sessionObjectIds } } };
+  } else {
+    update = { $set: { invitedSessionIds: sessionObjectIds } };
+  }
+
+  const beforeGuests = await EventGuest.find(filter);
+  const res = await EventGuest.updateMany(filter, update);
+  const targetSessionStrings = input.sessionIds.map(String);
+
+  for (const inv of beforeGuests) {
+    const prevSet = new Set((inv.invitedSessionIds ?? []).map(String));
+    if (input.mode === "add") {
+      const added = targetSessionStrings.filter((sid) => !prevSet.has(sid));
+      if (added.length > 0 && inv.invitedAt) {
+        await notifyAddedFunctions({
+          organizationId: actor.organizationId,
+          eventId: input.eventId,
+          invitation: inv,
+          addedSessionIds: added,
+          actor,
+        });
+      }
+    } else if (input.mode === "remove") {
+      const removed = targetSessionStrings.filter((sid) => prevSet.has(sid));
+      if (removed.length > 0) {
+        await cancelRemovedFunctions({
+          organizationId: actor.organizationId,
+          eventId: input.eventId,
+          invitation: inv,
+          removedSessionIds: removed,
+          reason: "Function removed from guest invitation",
+          actor,
+        });
+      }
+    } else {
+      const nextSet = new Set(targetSessionStrings);
+      const added = targetSessionStrings.filter((sid) => !prevSet.has(sid));
+      const removed = [...prevSet].filter((sid) => !nextSet.has(sid));
+      if (added.length > 0 && inv.invitedAt) {
+        await notifyAddedFunctions({
+          organizationId: actor.organizationId,
+          eventId: input.eventId,
+          invitation: inv,
+          addedSessionIds: added,
+          actor,
+        });
+      }
+      if (removed.length > 0) {
+        await cancelRemovedFunctions({
+          organizationId: actor.organizationId,
+          eventId: input.eventId,
+          invitation: inv,
+          removedSessionIds: removed,
+          reason: "Function removed from guest invitation",
+          actor,
+        });
+      }
+    }
+  }
+  await recordAudit(actor, {
+    action: "guest.sessions_assigned",
+    resourceType: "event",
+    resourceId: input.eventId,
+    details: `Bulk ${input.mode} ${input.sessionIds.length} session(s) on ${res.modifiedCount} guest(s)`,
+    metadata: { mode: input.mode, sessionIds: input.sessionIds, requestedCount: input.eventGuestIds.length, modifiedCount: res.modifiedCount },
+  });
+
+  return { matchedCount: res.matchedCount, modifiedCount: res.modifiedCount };
 }

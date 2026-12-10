@@ -42,7 +42,7 @@ export default function LoginPage() {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md">
             <Sparkles className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">BizInvite</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Aamantra</h1>
           <p className="mt-1 text-xs text-slate-500">
             Event Invitation, RSVP & Reminder Automation Platform
           </p>

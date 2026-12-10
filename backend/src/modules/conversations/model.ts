@@ -46,7 +46,26 @@ const messageSchema = new Schema(
     status: { type: String, enum: MESSAGE_STATUSES, default: "queued" },
     errorCode: { type: Number },
     errorMessage: { type: String },
-    purpose: { type: String, enum: ["campaign", "reminder", "pass", "test", "reply", "inbound"], required: true },
+    purpose: {
+      type: String,
+      enum: [
+        "invitation",
+        "schedule_update",
+        "reminder",
+        "function_day_check",
+        "pass_delivery",
+        "confirmation",
+        "campaign",
+        "pass",
+        "test",
+        "reply",
+        "inbound",
+      ],
+      required: true,
+    },
+    isResend: { type: Boolean, default: false },
+    resendReason: { type: String, maxlength: 500 },
+    idempotencyKey: { type: String },
     campaignId: { type: Schema.Types.ObjectId, ref: "Campaign" },
     campaignRecipientId: { type: Schema.Types.ObjectId, ref: "CampaignRecipient" },
     reminderRuleId: { type: Schema.Types.ObjectId, ref: "ReminderRule" },
@@ -63,6 +82,19 @@ const messageSchema = new Schema(
 );
 
 messageSchema.index({ waMessageId: 1 }, { unique: true, partialFilterExpression: { waMessageId: { $type: "string" } } });
+messageSchema.index(
+  { organizationId: 1, eventId: 1, eventGuestId: 1, purpose: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      purpose: "invitation",
+      isResend: false,
+      eventGuestId: { $type: "objectId" },
+      eventId: { $type: "objectId" },
+    },
+  }
+);
+messageSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 messageSchema.index({ organizationId: 1, conversationId: 1, createdAt: 1 });
 messageSchema.index({ organizationId: 1, eventId: 1, purpose: 1, status: 1 });
 messageSchema.index({ organizationId: 1, reminderRuleId: 1, status: 1 });

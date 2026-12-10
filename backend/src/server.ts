@@ -14,7 +14,7 @@ async function main() {
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, prefix: env.API_PREFIX, env: env.NODE_ENV }, "BizInvite API listening");
+    logger.info({ port: env.PORT, prefix: env.API_PREFIX, env: env.NODE_ENV }, "Aamantra API listening");
   });
 
   let shuttingDown = false;

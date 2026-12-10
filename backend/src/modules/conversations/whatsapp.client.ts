@@ -64,7 +64,7 @@ export class WhatsAppSendError extends Error {
 
 export interface TemplateComponent {
   type: "header" | "body" | "button";
-  sub_type?: "quick_reply" | "url";
+  sub_type?: "quick_reply" | "url" | "flow";
   index?: string;
   parameters: Array<Record<string, unknown>>;
 }

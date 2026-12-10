@@ -33,6 +33,7 @@ export function passToken(pass: PassDoc): string {
     e: String(pass.eventId),
     g: String(pass.eventGuestId),
     x: pass.issuedAllowedPax,
+    ...(pass.notBefore ? { nbf: Math.floor(pass.notBefore.getTime() / 1000) } : {}),
     exp: Math.floor(pass.expiresAt.getTime() / 1000),
     n: pass.nonce,
   });
@@ -179,6 +180,10 @@ export async function getPass(organizationId: string, passId: string) {
 
 async function issuePass(organizationId: string, event: EventDoc, invitation: EventGuestDoc): Promise<PassDoc> {
   const year = event.startDate.getUTCFullYear();
+  const validFromHours = event.checkInConfig?.passValidFromHoursBefore;
+  const validUntilHours = event.checkInConfig?.passValidUntilHoursAfter ?? 12;
+  const notBefore = typeof validFromHours === "number" ? new Date(event.startDate.getTime() - validFromHours * 3600 * 1000) : undefined;
+  const expiresAt = new Date(event.endDate.getTime() + validUntilHours * 3600 * 1000);
   for (let attempt = 0; attempt < 5; attempt++) {
     const pass = new Pass({
       organizationId,
@@ -188,7 +193,8 @@ async function issuePass(organizationId: string, event: EventDoc, invitation: Ev
       passCode: `BIZ-${year}-${randomCode(6)}`,
       nonce: randomToken(12),
       issuedAllowedPax: 1 + invitation.allowedCompanions,
-      expiresAt: new Date(event.endDate.getTime() + EXPIRY_GRACE_MS),
+      ...(notBefore ? { notBefore } : {}),
+      expiresAt,
       validSessionIds: invitation.invitedSessionIds,
       tokenHash: "pending",
     });
@@ -357,7 +363,7 @@ export async function sendPass(data: { organizationId: string; passId: string })
 
 export type PassValidation =
   | { valid: true; pass: PassDoc }
-  | { valid: false; reason: "INVALID_PASS" | "REVOKED" | "EXPIRED" | "WRONG_EVENT"; message: string; pass?: PassDoc };
+  | { valid: false; reason: "INVALID_PASS" | "REVOKED" | "EXPIRED" | "NOT_YET_VALID" | "WRONG_EVENT"; message: string; pass?: PassDoc };
 
 /**
  * Backend-authoritative pass check. Accepts either a signed QR token or a manually
@@ -371,9 +377,9 @@ export async function validatePass(organizationId: string, qrData: string, now =
   if (input.startsWith("v1.")) {
     const check = verifyPassToken(input, now);
     if (!check.valid) {
-      return check.reason === "expired"
-        ? { valid: false, reason: "EXPIRED", message: "This pass has expired." }
-        : { valid: false, reason: "INVALID_PASS", message: "Invalid or tampered QR code." };
+      if (check.reason === "expired") return { valid: false, reason: "EXPIRED", message: "This pass has expired." };
+      if (check.reason === "not_yet_valid") return { valid: false, reason: "NOT_YET_VALID", message: "This pass is not valid yet." };
+      return { valid: false, reason: "INVALID_PASS", message: "Invalid or tampered QR code." };
     }
     pass = await Pass.findOne({ organizationId, tokenHash: hashPassToken(input) });
   } else if (PASS_CODE_PATTERN.test(input.toUpperCase())) {
@@ -383,6 +389,7 @@ export async function validatePass(organizationId: string, qrData: string, now =
   if (!pass) return { valid: false, reason: "INVALID_PASS", message: "Pass not recognised for this organization." };
   if (eventId && String(pass.eventId) !== eventId) return { valid: false, reason: "WRONG_EVENT", message: "This pass is for a different event.", pass };
   if (pass.status === "revoked" || !pass.isCurrent) return { valid: false, reason: "REVOKED", message: "This pass has been revoked.", pass };
+  if (pass.notBefore && pass.notBefore > now) return { valid: false, reason: "NOT_YET_VALID", message: "This pass is not valid yet.", pass };
   if (effectiveStatus(pass, now) === "expired") return { valid: false, reason: "EXPIRED", message: "This pass has expired.", pass };
   return { valid: true, pass };
 }
@@ -400,7 +407,7 @@ export async function passQrPng(organizationId: string, passId: string): Promise
  */
 export async function publicPassQrPng(token: string): Promise<Buffer> {
   if (`${token}.png` === SAMPLE_QR_FILE) {
-    return QRCode.toBuffer(`BizInvite sample pass ${SAMPLE_PASS_CODE}`, { type: "png", width: 512, margin: 2, errorCorrectionLevel: "M" });
+    return QRCode.toBuffer(`Aamantra sample pass ${SAMPLE_PASS_CODE}`, { type: "png", width: 512, margin: 2, errorCorrectionLevel: "M" });
   }
   const check = verifyPassToken(token);
   if (!check.valid) throw Errors.notFound("Pass");

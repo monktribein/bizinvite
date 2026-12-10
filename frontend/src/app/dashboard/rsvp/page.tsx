@@ -33,10 +33,13 @@ import {
 
 export default function RSVPPage() {
   const { currentEventId, can } = useAuth();
-  const { rsvps, isLoadingRSVPs, summary, updateRSVP } = useRSVP(currentEventId);
+  const { rsvps, isLoadingRSVPs, summary, functionSummary = [], updateRSVP } = useRSVP(currentEventId);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [functionFilter, setFunctionFilter] = useState<string>("all");
+  const [historyRecord, setHistoryRecord] = useState<RSVPRecord | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
 
   // Manual Correction Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -55,7 +58,11 @@ export default function RSVPPage() {
       r.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.guestMobile.includes(searchQuery);
     const matchesStatus = statusFilter === "all" || r.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesFunction =
+      functionFilter === "all" ||
+      (r.functionRsvps ?? []).some((f) => f.sessionId === functionFilter) ||
+      r.attendingSessionIds.includes(functionFilter);
+    return matchesSearch && matchesStatus && matchesFunction;
   });
 
   const openManualCorrection = (record: RSVPRecord) => {
@@ -68,6 +75,7 @@ export default function RSVPPage() {
     setAccommodationNotes(record.requirements?.accommodationNotes || "");
     setNeedsTransport(!!record.requirements?.needsTransport);
     setSpecialRequests(record.requirements?.specialRequests || "");
+    setOverrideReason("");
     setIsEditModalOpen(true);
   };
 
@@ -79,6 +87,7 @@ export default function RSVPPage() {
       guestId: editingRecord.guestId,
       status: selectedStatus,
       count: selectedStatus === "declined" ? 0 : attendingPaxCount,
+      reason: overrideReason.trim() || undefined,
       requirements: {
         dietaryPreference,
         dietaryNotes,
@@ -184,6 +193,39 @@ export default function RSVPPage() {
         </div>
       </div>
 
+      {/* Function-wise RSVP Summary */}
+      {(functionSummary?.length ?? 0) > 0 && (
+        <Card className="mb-6">
+          <CardHeader title="Function-wise RSVP Summary" subtitle="Live counts per function" />
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Function</TableHead>
+                  <TableHead>Invited</TableHead>
+                  <TableHead>Attending</TableHead>
+                  <TableHead>Not Attending</TableHead>
+                  <TableHead>Pending</TableHead>
+                  <TableHead>Headcount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {functionSummary.map((fn) => (
+                  <TableRow key={fn.sessionId}>
+                    <TableCell className="font-semibold text-slate-900">{fn.name}</TableCell>
+                    <TableCell>{fn.invitedCount}</TableCell>
+                    <TableCell className="text-emerald-700 font-semibold">{fn.attendingCount}</TableCell>
+                    <TableCell className="text-rose-700 font-semibold">{fn.declinedCount}</TableCell>
+                    <TableCell className="text-slate-600">{fn.pendingCount}</TableCell>
+                    <TableCell className="font-bold text-indigo-700">{fn.adultsCount + fn.childrenCount} Pax</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
       {/* RSVP Data Table */}
       <Card>
         <CardHeader
@@ -213,8 +255,26 @@ export default function RSVPPage() {
               <option value="attending">Attending</option>
               <option value="declined">Declined</option>
               <option value="maybe">Maybe</option>
+              <option value="no_response">Pending / No Response</option>
             </select>
           </div>
+          {(functionSummary?.length ?? 0) > 0 && (
+            <div className="w-full sm:w-48">
+              <select
+                aria-label="Filter by Function"
+                value={functionFilter}
+                onChange={(e) => setFunctionFilter(e.target.value)}
+                className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800"
+              >
+                <option value="all">All Functions</option>
+                {functionSummary.map((fn) => (
+                  <option key={fn.sessionId} value={fn.sessionId}>
+                    {fn.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <CardContent className="p-0">
@@ -254,9 +314,34 @@ export default function RSVPPage() {
                         <Badge className={statusCfg.color} size="sm">
                           {statusCfg.label}
                         </Badge>
-                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                          {formatDate(r.respondedAt)}
-                        </span>
+                        {r.invitationDeliveryStatus && (
+                          <span className="text-[10px] text-slate-500 block mt-0.5 capitalize">
+                            Invite: {r.invitationDeliveryStatus.replace("_", " ")}
+                          </span>
+                        )}
+                        {(r.functionRsvps?.length ?? 0) > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {r.functionRsvps!.map((f) => (
+                              <span
+                                key={f.sessionId}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  f.status === "attending"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : f.status === "declined"
+                                      ? "bg-rose-50 text-rose-700"
+                                      : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {f.sessionName}: {f.status}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {r.respondedAt && (
+                          <span className="text-[10px] text-slate-400 block mt-0.5">
+                            {formatDate(r.respondedAt)}
+                          </span>
+                        )}
                       </TableCell>
 
                       <TableCell>
@@ -299,11 +384,17 @@ export default function RSVPPage() {
 
                       <TableCell>
                         <span className="text-slate-600 font-medium">
-                          {r.source === "whatsapp_quick_reply"
+                          {r.source === "whatsapp_flow"
+                            ? "WhatsApp Flow"
+                            : r.source === "whatsapp_button" || r.source === "whatsapp_quick_reply"
                             ? "WhatsApp Button"
+                            : r.source === "guest_portal"
+                            ? "Guest Link"
                             : r.source === "manual_staff_entry"
                             ? "Staff Override"
-                            : "Phone Call"}
+                            : r.source === "phone_call"
+                            ? "Phone Call"
+                            : "—"}
                         </span>
                         {r.updatedBy && (
                           <span className="text-[10px] text-slate-400 block">
@@ -313,16 +404,28 @@ export default function RSVPPage() {
                       </TableCell>
 
                       <TableCell className="text-right">
-                        {can("rsvp:update") && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openManualCorrection(r)}
-                            className="text-xs text-indigo-600 hover:text-indigo-800"
-                          >
-                            <Edit3 className="w-3.5 h-3.5 mr-1" /> Override
-                          </Button>
-                        )}
+                        <div className="inline-flex items-center gap-1">
+                          {(r.history?.length ?? 0) > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setHistoryRecord(r)}
+                              className="text-xs text-slate-600 hover:text-slate-900"
+                            >
+                              History ({r.history!.length})
+                            </Button>
+                          )}
+                          {can("rsvp:update") && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openManualCorrection(r)}
+                              className="text-xs text-indigo-600 hover:text-indigo-800"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 mr-1" /> Override
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -345,6 +448,13 @@ export default function RSVPPage() {
           <div className="rounded-lg bg-amber-50 p-3 border border-amber-200 text-xs text-amber-800">
             Note: Updating status to Attending or Declined will automatically suppress upcoming reminder workflows for this guest.
           </div>
+
+          <Input
+            label="Reason for Manual Override"
+            value={overrideReason}
+            onChange={(e) => setOverrideReason(e.target.value)}
+            placeholder="e.g. Guest called organizer directly to confirm"
+          />
 
           <div className="grid grid-cols-2 gap-4">
             <Select
@@ -374,7 +484,14 @@ export default function RSVPPage() {
 
           {selectedStatus !== "declined" && (
             <>
-              <div className="grid grid-cols-2 gap-4">
+              <Input
+            label="Reason for Manual Override"
+            value={overrideReason}
+            onChange={(e) => setOverrideReason(e.target.value)}
+            placeholder="e.g. Guest called organizer directly to confirm"
+          />
+
+          <div className="grid grid-cols-2 gap-4">
                 <Select
                   label="Dietary Preference"
                   value={dietaryPreference}
@@ -447,6 +564,36 @@ export default function RSVPPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* RSVP History Modal */}
+      <Modal
+        isOpen={!!historyRecord}
+        onClose={() => setHistoryRecord(null)}
+        title="RSVP Response History"
+        description={historyRecord ? `Audit trail for ${historyRecord.guestName}` : ""}
+        maxWidth="lg"
+      >
+        <div className="space-y-3 text-xs max-h-96 overflow-y-auto">
+          {(historyRecord?.history ?? []).length === 0 ? (
+            <p className="text-slate-500">No changes recorded yet.</p>
+          ) : (
+            (historyRecord?.history ?? []).map((h, i) => (
+              <div key={i} className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
+                <div className="flex justify-between font-semibold text-slate-900">
+                  <span>
+                    {h.previousStatus} → {h.newStatus}
+                  </span>
+                  <span className="text-slate-500">{formatDate(h.changedAt)}</span>
+                </div>
+                <p className="text-slate-600">
+                  By {h.changedBy || "Guest"} {h.source ? `(${h.source})` : ""}
+                </p>
+                {h.reason && <p className="text-amber-800">Reason: {h.reason}</p>}
+              </div>
+            ))
+          )}
+        </div>
       </Modal>
     </DashboardShell>
   );

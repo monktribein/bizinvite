@@ -3,19 +3,26 @@ import { hmacSha256, safeEqual } from "../../common/utils/crypto";
 import { logger } from "../../common/utils/logger";
 import { CROSS_TENANT, isDuplicateKeyError } from "../../common/utils/model";
 import { fromWhatsAppNumber } from "../../common/utils/mobile";
+import { env } from "../../config/env";
 import { whatsappConfig } from "../../config/whatsapp";
 import { enqueueJob } from "../../scheduler/jobs";
 import { ScheduledJob } from "../../scheduler/model";
+import { recordAudit } from "../audit";
 import { CampaignRecipient } from "../campaigns/model";
-import { touchConversation } from "../conversations/messaging.service";
+import { sendSessionToGuest, touchConversation } from "../conversations/messaging.service";
 import { Message, MessageDoc } from "../conversations/model";
+import { Event } from "../events/model";
 import { applyPermanentSendFailure, optInContact, optOutContact } from "../guests/consent.service";
+import { issueGuestAccessToken, verifyFlowToken } from "../guests/guest-token";
 import { EventGuest, Guest } from "../guests/model";
 import { Organization } from "../organizations/model";
 import { Pass } from "../passes/model";
+import { saveFunctionRsvpSelection } from "../rsvps/function-rsvp.service";
 import { setRsvp } from "../rsvps/service";
+import { EventSession } from "../sessions/model";
 import { parseQuickReplyPayload } from "../templates/variables";
 import { WebhookEvent } from "./model";
+import { handleGuestAssistantMessage } from "../voice-calls/assistant.service";
 import { InboundMessage, inboundMessageSchema, StatusUpdate, statusUpdateSchema, webhookBodySchema } from "./schema";
 
 /** Verifies Meta's X-Hub-Signature-256 header (HMAC-SHA256 of the raw body with the app secret). */
@@ -135,6 +142,44 @@ async function resolveInboundOrganization(msg: InboundMessage, phoneNumberId?: s
 
 const OPT_OUT_WORDS = new Set(["stop", "unsubscribe", "opt out", "optout", "stop all"]);
 const OPT_IN_WORDS = new Set(["start", "subscribe", "unstop"]);
+const RSVP_YES_WORDS = new Set([
+  "yes, i will attend",
+  "yes",
+  "i will join",
+  "i will attend",
+  "attending",
+  "accept",
+  "accepted",
+  "confirm",
+  "confirmed",
+  "coming",
+  "haan",
+  "ha",
+]);
+const RSVP_NO_WORDS = new Set([
+  "sorry, can't make it",
+  "sorry, cannot make it",
+  "no",
+  "decline",
+  "declined",
+  "not attending",
+  "can't make it",
+  "cannot make it",
+  "unable to attend",
+  "nahi",
+]);
+const RSVP_MAYBE_WORDS = new Set(["maybe", "not sure", "tentative"]);
+
+function inferRsvpAction(buttonPayload: string | undefined, text: string): "ACTION_RSVP_YES" | "ACTION_RSVP_NO" | "ACTION_RSVP_MAYBE" | undefined {
+  for (const raw of [buttonPayload, text]) {
+    const clean = (raw ?? "").trim().toLowerCase();
+    if (!clean) continue;
+    if (RSVP_YES_WORDS.has(clean)) return "ACTION_RSVP_YES";
+    if (RSVP_NO_WORDS.has(clean)) return "ACTION_RSVP_NO";
+    if (RSVP_MAYBE_WORDS.has(clean)) return "ACTION_RSVP_MAYBE";
+  }
+  return undefined;
+}
 
 async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promise<{ outcome: string; organizationId?: string }> {
   const resolved = await resolveInboundOrganization(msg, phoneNumberId);
@@ -144,8 +189,14 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
   const contact = await Guest.findOne({ organizationId, mobile });
   const actor = systemActor(organizationId, "whatsapp-webhook");
 
-  const buttonPayload = msg.button?.payload ?? msg.interactive?.button_reply?.id;
-  const text = msg.text?.body ?? msg.button?.text ?? msg.interactive?.button_reply?.title ?? "";
+  const buttonPayload = msg.button?.payload ?? msg.interactive?.button_reply?.id ?? msg.interactive?.list_reply?.id;
+  const text =
+    msg.text?.body ??
+    msg.button?.text ??
+    msg.interactive?.button_reply?.title ??
+    msg.interactive?.list_reply?.title ??
+    msg.interactive?.nfm_reply?.body ??
+    "";
 
   // Record the inbound message (unique waMessageId keeps this idempotent as well).
   const conversation = await touchConversation({
@@ -181,8 +232,160 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
 
   if (!contact) return { outcome: "message_from_unknown_contact", organizationId };
 
+  // If the guest replied to an outbound campaign message, mark it as read even if read receipts were delayed/off.
+  const now = new Date();
+  if (replyTo) {
+    await Message.updateOne(
+      { _id: replyTo._id, organizationId, status: { $in: statusesBefore("read") } },
+      { $set: { status: "read", readAt: now } }
+    );
+    if (replyTo.campaignRecipientId) {
+      await CampaignRecipient.updateOne(
+        { _id: replyTo.campaignRecipientId, organizationId, status: { $in: statusesBefore("read") } },
+        { $set: { status: "read", readAt: now } }
+      );
+    }
+  }
+
+  // WhatsApp Flow response (nfm_reply)
+  if (msg.interactive?.type === "nfm_reply" && msg.interactive.nfm_reply?.response_json) {
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(msg.interactive.nfm_reply.response_json) as Record<string, unknown>;
+    } catch {
+      return { outcome: "flow_invalid_json", organizationId };
+    }
+    const flowToken = typeof parsed.flow_token === "string" ? parsed.flow_token : undefined;
+    const tokenCheck = flowToken ? verifyFlowToken(flowToken, now) : { valid: false as const, reason: "malformed" as const };
+    if (!tokenCheck.valid || tokenCheck.payload.o !== organizationId) {
+      await recordAudit(actor, {
+        action: "rsvp.flow_rejected",
+        resourceType: "rsvp",
+        details: "Rejected WhatsApp Flow response with invalid or cross-tenant token",
+        metadata: { reason: tokenCheck.valid ? "org_mismatch" : tokenCheck.reason },
+      });
+      return { outcome: "flow_token_invalid", organizationId };
+    }
+
+    const invitation = await EventGuest.findOne({
+      _id: tokenCheck.payload.g,
+      organizationId,
+      eventId: tokenCheck.payload.e,
+      guestId: contact._id,
+    });
+    const event = invitation ? await Event.findOne({ _id: invitation.eventId, organizationId }) : null;
+    if (!invitation || !event || event.status === "cancelled" || invitation.rsvpStatus === "cancelled") {
+      return { outcome: "flow_invitation_unavailable", organizationId };
+    }
+    if (contact.optedOut || contact.communicationSuppressed) {
+      return { outcome: "flow_opted_out", organizationId };
+    }
+
+    const assignedSessions = await EventSession.find({
+      organizationId,
+      eventId: event._id,
+      status: { $ne: "cancelled" },
+      ...(invitation.invitedSessionIds?.length ? { _id: { $in: invitation.invitedSessionIds } } : {}),
+    }).sort({ startTime: 1 });
+
+    const rawChoice = String(parsed.rsvp_choice ?? parsed.choice ?? parsed.status ?? "yes").toLowerCase();
+    const choice: "yes" | "no" | "maybe" =
+      rawChoice.includes("no") || rawChoice.includes("declin") || rawChoice.includes("can't")
+        ? "no"
+        : rawChoice.includes("maybe") || rawChoice.includes("not sure")
+          ? "maybe"
+          : "yes";
+
+    const rawSelected = Array.isArray(parsed.selected_functions)
+      ? parsed.selected_functions.map(String)
+      : Array.isArray(parsed.functions)
+        ? parsed.functions.map(String)
+        : [];
+    const selectedSet = new Set(rawSelected);
+
+    if (choice === "yes" && selectedSet.size === 0) {
+      const { token: portalToken } = await issueGuestAccessToken(invitation);
+      const portalBase = (env.FRONTEND_URL ?? env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
+      const portalLink = portalBase ? `${portalBase}/guest/${portalToken}` : `/guest/${portalToken}`;
+      await sendSessionToGuest({
+        organizationId,
+        mobile: contact.mobile,
+        guestName: contact.name,
+        guestId: contact._id,
+        eventGuestId: invitation._id,
+        eventId: event._id,
+        purpose: "reply",
+        text: `Hi ${invitation.name}, please select at least one function you will attend before confirming "Yes, I will come". You can reopen the form or update here: ${portalLink}`,
+      });
+      return { outcome: "flow_missing_functions", organizationId };
+    }
+
+    const assignedIds = new Set(assignedSessions.map((s) => s.id as string));
+    for (const sid of selectedSet) {
+      if (!assignedIds.has(sid)) {
+        await recordAudit(actor, {
+          action: "rsvp.flow_rejected",
+          resourceType: "rsvp",
+          resourceId: invitation.id,
+          details: `Rejected unassigned function ${sid} in WhatsApp Flow submission`,
+        });
+        return { outcome: "flow_unassigned_function", organizationId };
+      }
+    }
+
+    const adultsCount = Math.max(0, Number(parsed.adults_count ?? parsed.adultsCount ?? 1) || 0);
+    const childrenCount = Math.max(0, Number(parsed.children_count ?? parsed.childrenCount ?? 0) || 0);
+
+    try {
+      const result = await saveFunctionRsvpSelection({
+        organizationId,
+        event,
+        invitation,
+        assignedSessions,
+        source: "whatsapp_flow",
+        changedBy: invitation.name,
+        actor,
+        needsAccommodation: Boolean(parsed.needs_accommodation ?? parsed.needsAccommodation),
+        needsTransport: Boolean(parsed.needs_transport ?? parsed.needsTransport),
+        now,
+        functions: assignedSessions.map((s) => {
+          const sid = s.id as string;
+          const status =
+            choice === "no"
+              ? ("declined" as const)
+              : choice === "maybe"
+                ? selectedSet.size === 0 || selectedSet.has(sid)
+                  ? ("maybe" as const)
+                  : ("declined" as const)
+                : selectedSet.has(sid)
+                  ? ("attending" as const)
+                  : ("declined" as const);
+          return {
+            sessionId: sid,
+            status,
+            adultsCount: status === "declined" ? 0 : adultsCount,
+            childrenCount: status === "declined" ? 0 : childrenCount,
+          };
+        }),
+      });
+
+      await enqueueJob({
+        type: "whatsapp.rsvp-reply",
+        organizationId,
+        payload: { eventGuestId: invitation.id as string, status: result.overallStatus },
+        dedupeKey: `rsvp-reply:${msg.id}`,
+        maxAttempts: 3,
+      });
+      return { outcome: `flow_rsvp_${result.overallStatus}`, organizationId };
+    } catch (err) {
+      return { outcome: `flow_rsvp_rejected: ${(err as Error).message}`, organizationId };
+    }
+  }
+
   const normalized = text.trim().toLowerCase();
-  const { action, eventGuestId: payloadGuestId } = parseQuickReplyPayload(buttonPayload);
+  const parsedQuickReply = parseQuickReplyPayload(buttonPayload);
+  const action = parsedQuickReply.action ?? inferRsvpAction(buttonPayload, text);
+  const payloadGuestId = parsedQuickReply.eventGuestId;
 
   if (action === "ACTION_OPT_OUT" || (!buttonPayload && OPT_OUT_WORDS.has(normalized))) {
     await optOutContact(actor, contact, "whatsapp", "Guest replied STOP");
@@ -195,10 +398,11 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
 
   if (action) {
     const candidateId = payloadGuestId ?? (replyTo?.eventGuestId ? String(replyTo.eventGuestId) : undefined);
-    if (!candidateId) return { outcome: "rsvp_without_invitation", organizationId };
     // The invitation must belong to the guest who actually sent the reply.
-    const invitation = await EventGuest.findOne({ _id: candidateId, organizationId, guestId: contact._id });
-    if (!invitation) return { outcome: "rsvp_invitation_mismatch", organizationId };
+    const invitation = candidateId
+      ? await EventGuest.findOne({ _id: candidateId, organizationId, guestId: contact._id })
+      : await EventGuest.findOne({ organizationId, guestId: contact._id }).sort({ lastInvitedAt: -1, invitedAt: -1, createdAt: -1 });
+    if (!invitation) return { outcome: candidateId ? "rsvp_invitation_mismatch" : "rsvp_without_invitation", organizationId };
     const status = action === "ACTION_RSVP_YES" ? "attending" : action === "ACTION_RSVP_NO" ? "declined" : "maybe";
     try {
       await setRsvp(actor, invitation.id as string, { status, source: "whatsapp_quick_reply" });
@@ -215,6 +419,18 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
       maxAttempts: 3,
     });
     return { outcome: `rsvp_${status}`, organizationId };
+  }
+
+  if (!buttonPayload && text.trim()) {
+    const assistant = await handleGuestAssistantMessage({
+      organizationId,
+      contact,
+      eventId: replyTo?.eventId ? String(replyTo.eventId) : undefined,
+      text,
+    });
+    if (assistant.handled) {
+      return { outcome: assistant.escalated ? "assistant_escalated" : "assistant_replied", organizationId };
+    }
   }
   return { outcome: "message_recorded", organizationId };
 }

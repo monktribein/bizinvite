@@ -19,6 +19,17 @@ export const updateRsvpSchema = z.object({
   /** Total people attending including the guest (contract `count`). */
   count: z.number().int().min(0).max(51).optional(),
   attendingSessionIds: z.array(objectIdSchema).max(30).optional(),
+  functions: z
+    .array(
+      z.object({
+        sessionId: objectIdSchema,
+        status: z.enum(["attending", "declined", "maybe"]),
+        adultsCount: z.number().int().min(0).max(50).default(1),
+        childrenCount: z.number().int().min(0).max(50).default(0),
+      })
+    )
+    .max(30)
+    .optional(),
   requirements: requirementsSchema.optional(),
   source: z.enum(["manual_staff_entry", "phone_call"]).default("manual_staff_entry"),
   reason: z.string().max(500).optional(),
@@ -27,8 +38,46 @@ export const updateRsvpSchema = z.object({
 export const listRsvpsQuerySchema = z.object({
   eventId: objectIdSchema.optional(),
   status: z.enum(RSVP_STATUSES).optional(),
+  sessionId: objectIdSchema.optional(),
   search: z.string().max(100).optional(),
+});
+
+export const guestPortalRsvpSchema = z.object({
+  functions: z
+    .array(
+      z.object({
+        sessionId: objectIdSchema,
+        status: z.enum(["attending", "declined", "maybe"]),
+        adultsCount: z.number().int().min(0).max(50).default(1),
+        childrenCount: z.number().int().min(0).max(50).default(0),
+      })
+    )
+    .min(1)
+    .max(30),
+  adultsCount: z.number().int().min(0).max(50).optional(),
+  childrenCount: z.number().int().min(0).max(50).optional(),
+  needsAccommodation: z.boolean().optional(),
+  accommodationNotes: z.string().max(1000).optional(),
+  accommodationCheckIn: z.string().datetime().optional(),
+  accommodationCheckOut: z.string().datetime().optional(),
+  needsTransport: z.boolean().optional(),
+  pickupLocation: z.string().max(300).optional(),
+  pickupTime: z.string().datetime().optional(),
+  arrivalDetails: z.string().max(1000).optional(),
+  specialRequests: z.string().max(2000).optional(),
+});
+
+export const updateLogisticsSchema = z.object({
+  accommodationStatus: z.enum(["none", "requested", "assigned", "confirmed"]).optional(),
+  assignedHotel: z.string().max(200).optional(),
+  assignedRoom: z.string().max(100).optional(),
+  transportStatus: z.enum(["none", "requested", "assigned", "confirmed"]).optional(),
+  assignedVehicle: z.string().max(200).optional(),
+  assignedDriver: z.string().max(200).optional(),
+  notifyGuest: z.boolean().default(false),
 });
 
 export type RequirementsInput = z.infer<typeof requirementsSchema>;
 export type UpdateRsvpInput = z.infer<typeof updateRsvpSchema>;
+export type GuestPortalRsvpInput = z.infer<typeof guestPortalRsvpSchema>;
+export type UpdateLogisticsInput = z.infer<typeof updateLogisticsSchema>;

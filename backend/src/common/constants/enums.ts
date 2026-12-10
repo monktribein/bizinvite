@@ -3,9 +3,13 @@
 export const EVENT_STATUSES = ["draft", "upcoming", "active", "completed", "cancelled"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
+export const SESSION_STATUSES = ["scheduled", "cancelled", "completed"] as const;
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
+
 export const EVENT_CATEGORIES = [
   "wedding",
   "corporate",
+  "spiritual",
   "conference",
   "social",
   "birthday",

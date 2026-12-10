@@ -1,4 +1,5 @@
 import { HydratedDocument, InferSchemaType, model, Schema } from "mongoose";
+import { SESSION_STATUSES } from "../../common/constants/enums";
 import { baseSchemaOptions, tenantGuardPlugin } from "../../common/utils/model";
 
 /** A function within a multi-function event (Mehendi, Sangeet, Reception...). */
@@ -12,6 +13,9 @@ const eventSessionSchema = new Schema(
     endTime: { type: Date, required: true },
     venueName: { type: String },
     venueAddress: { type: String },
+    googleMapsUrl: { type: String },
+    timezone: { type: String },
+    status: { type: String, enum: SESSION_STATUSES, default: "scheduled" },
     dressCode: { type: String },
     capacity: { type: Number, min: 0 },
   },
@@ -34,6 +38,9 @@ export function toSessionDto(s: EventSessionDoc) {
     endTime: s.endTime.toISOString(),
     venueName: s.venueName ?? undefined,
     venueAddress: s.venueAddress ?? undefined,
+    googleMapsUrl: s.googleMapsUrl ?? undefined,
+    timezone: s.timezone ?? undefined,
+    status: s.status ?? "scheduled",
     dressCode: s.dressCode ?? undefined,
     capacity: s.capacity ?? undefined,
   };

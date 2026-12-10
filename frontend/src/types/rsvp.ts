@@ -10,6 +10,40 @@ export interface GuestRequirement {
   specialRequests?: string;
 }
 
+export interface FunctionRsvpDto {
+  sessionId: string;
+  sessionName: string;
+  status: "pending" | "attending" | "declined" | "maybe";
+  adultsCount: number;
+  childrenCount: number;
+  source?: string;
+  respondedAt?: string;
+  history?: Array<{
+    previousStatus: string;
+    newStatus: string;
+    adultsCount?: number;
+    childrenCount?: number;
+    changedAt: string;
+    source?: string;
+    reason?: string;
+  }>;
+}
+
+export interface FunctionRsvpSummary {
+  sessionId: string;
+  name: string;
+  startTime: string;
+  status: string;
+  invitedCount: number;
+  attendingCount: number;
+  declinedCount: number;
+  maybeCount: number;
+  pendingCount: number;
+  adultsCount: number;
+  childrenCount: number;
+  confirmedTodayCount: number;
+}
+
 export interface RSVPRecord {
   id: string;
   guestId: string;
@@ -17,18 +51,29 @@ export interface RSVPRecord {
   guestMobile: string;
   eventId: string;
   status: RSVPStatus;
-  attendingCount: number; // Primary guest (1) + companions
+  invitationDeliveryStatus?: "responded" | "read" | "delivered" | "sent" | "not_sent";
+  attendingCount: number;
   companionsCount: number;
+  allowedCompanions?: number;
   attendingSessionIds: string[];
+  functionRsvps?: FunctionRsvpDto[];
   requirements: GuestRequirement;
-  source: "whatsapp_quick_reply" | "manual_staff_entry" | "phone_call";
-  respondedAt: string;
+  source?:
+    | "whatsapp_flow"
+    | "whatsapp_button"
+    | "whatsapp_quick_reply"
+    | "whatsapp_text"
+    | "manual_staff_entry"
+    | "phone_call"
+    | "guest_portal";
+  respondedAt?: string;
   updatedBy?: string;
   history?: Array<{
     previousStatus: RSVPStatus;
     newStatus: RSVPStatus;
     changedAt: string;
     changedBy: string;
+    source?: string;
     reason?: string;
   }>;
 }

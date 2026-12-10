@@ -10,14 +10,18 @@ import { eventsRouter } from "../modules/events/routes";
 import { guestGroupsRouter } from "../modules/guest-groups/routes";
 import { guestsRouter } from "../modules/guests/routes";
 import { importsRouter } from "../modules/imports/routes";
+import { invitationsRouter } from "../modules/invitations/routes";
 import { organizationsRouter } from "../modules/organizations/routes";
 import { passesRouter, publicPassesRouter } from "../modules/passes/routes";
+import { publicRouter } from "../modules/public/routes";
 import { reminderRulesRouter } from "../modules/reminder-rules/routes";
 import { reportsRouter } from "../modules/reports/routes";
 import { rsvpsRouter } from "../modules/rsvps/routes";
+import { guestPortalRouter } from "../modules/rsvps/guest-portal.routes";
 import { sessionsRouter } from "../modules/sessions/routes";
 import { templatesRouter } from "../modules/templates/routes";
 import { usersRouter } from "../modules/users/routes";
+import { voiceCallsRouter } from "../modules/voice-calls/routes";
 import { webhooksRouter } from "../modules/webhooks/routes";
 
 /** Everything under API_PREFIX (/api/v1). */
@@ -25,8 +29,10 @@ export const apiRouter = Router();
 
 // Public
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/public", publicRouter);
 apiRouter.use("/webhooks", webhooksRouter);
 apiRouter.use("/passes", publicPassesRouter);
+apiRouter.use("/guest", guestPortalRouter);
 
 // Authenticated; tenant taken from the :id path segment
 apiRouter.use("/organizations", authenticate, organizationsRouter);
@@ -40,6 +46,7 @@ apiRouter.use("/guests", ...tenant, guestsRouter);
 apiRouter.use("/guest-groups", ...tenant, guestGroupsRouter);
 apiRouter.use("/imports", ...tenant, importsRouter);
 apiRouter.use("/templates", ...tenant, templatesRouter);
+apiRouter.use("/invitations", ...tenant, invitationsRouter);
 apiRouter.use("/campaigns", ...tenant, campaignsRouter);
 apiRouter.use("/reminder-rules", ...tenant, reminderRulesRouter);
 apiRouter.use("/rsvps", ...tenant, rsvpsRouter);
@@ -48,3 +55,4 @@ apiRouter.use("/passes", ...tenant, passesRouter);
 apiRouter.use("/check-ins", ...tenant, checkInsRouter);
 apiRouter.use("/reports", ...tenant, reportsRouter);
 apiRouter.use("/billing", ...tenant, billingRouter);
+apiRouter.use("/voice-calls", ...tenant, voiceCallsRouter);

@@ -124,4 +124,36 @@ describe("CSV import", () => {
     const res = await preview(t);
     expect(res.status).toBe(403);
   });
+
+  it("imports a synthetic 1,000-guest file and reports invalid rows without silently dropping them", async () => {
+    const t = await setupTenant();
+    const event = await createEvent(t);
+    const rows = Array.from({ length: 1000 }, (_, i) => {
+      if (i === 5) return "Invalid Mobile Guest,12345";
+      if (i === 10) return ",9899000010";
+      return `Guest ${i},98${String(20000000 + i).padStart(8, "0")}`;
+    });
+    const { body } = await preview(t, ["Name,Mobile", ...rows].join("\n"));
+    expect(body.data.totalRows).toBe(1000);
+    expect(body.data.validRows).toBe(998);
+    expect(body.data.errorRows).toBe(2);
+    expect(body.data.validationIssues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ rowNumber: 6, field: "mobile", severity: "error" }),
+        expect.objectContaining({ rowNumber: 11, field: "name", severity: "error" }),
+      ])
+    );
+
+    const commit = await t.api.post("/api/v1/imports/guests", { importId: body.data.importId, eventId: event.id });
+    expect(commit.status).toBe(202);
+    await runDueJobs();
+
+    const finalStatus = await t.api.get(`/api/v1/imports/${body.data.importId}`);
+    expect(finalStatus.body.data).toMatchObject({
+      status: "completed",
+      importedCount: 998,
+      invalidRows: 2,
+    });
+    expect(await EventGuest.countDocuments({ organizationId: t.org.id, eventId: event.id })).toBe(998);
+  });
 });

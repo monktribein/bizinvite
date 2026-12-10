@@ -2,8 +2,20 @@ import { HydratedDocument, InferSchemaType, model, Schema } from "mongoose";
 import { RSVP_STATUSES } from "../../common/constants/enums";
 import { baseSchemaOptions, tenantGuardPlugin } from "../../common/utils/model";
 
-export const RSVP_SOURCES = ["whatsapp_quick_reply", "whatsapp_text", "manual_staff_entry", "phone_call"] as const;
+export const RSVP_SOURCES = [
+  "whatsapp_flow",
+  "whatsapp_button",
+  "whatsapp_quick_reply",
+  "whatsapp_text",
+  "manual_staff_entry",
+  "phone_call",
+  "guest_portal",
+] as const;
 export type RsvpSource = (typeof RSVP_SOURCES)[number];
+
+export const FUNCTION_RSVP_STATUSES = ["pending", "attending", "declined", "maybe", "cancelled"] as const;
+export const DAILY_ATTENDANCE_STATUSES = ["pending", "attending", "declined"] as const;
+export const LOGISTICS_STATUSES = ["none", "requested", "assigned", "confirmed"] as const;
 
 const rsvpSchema = new Schema(
   {
@@ -50,9 +62,21 @@ const guestRequirementSchema = new Schema(
     eventGuestId: { type: Schema.Types.ObjectId, ref: "EventGuest", required: true },
     dietaryPreference: { type: String, enum: ["vegetarian", "non_vegetarian", "vegan", "jain", "other"] },
     dietaryNotes: { type: String, maxlength: 1000 },
+    adultsCount: { type: Number, min: 0, max: 50 },
+    childrenCount: { type: Number, min: 0, max: 50 },
     needsAccommodation: { type: Boolean },
+    accommodationStatus: { type: String, enum: LOGISTICS_STATUSES, default: "none" },
     accommodationNotes: { type: String, maxlength: 1000 },
+    accommodationCheckIn: { type: Date },
+    accommodationCheckOut: { type: Date },
+    assignedHotel: { type: String, maxlength: 200 },
+    assignedRoom: { type: String, maxlength: 100 },
     needsTransport: { type: Boolean },
+    transportStatus: { type: String, enum: LOGISTICS_STATUSES, default: "none" },
+    pickupLocation: { type: String, maxlength: 300 },
+    pickupTime: { type: Date },
+    assignedVehicle: { type: String, maxlength: 200 },
+    assignedDriver: { type: String, maxlength: 200 },
     arrivalDetails: { type: String, maxlength: 1000 },
     specialRequests: { type: String, maxlength: 2000 },
   },
@@ -65,3 +89,41 @@ guestRequirementSchema.plugin(tenantGuardPlugin);
 
 export type GuestRequirementDoc = HydratedDocument<InferSchemaType<typeof guestRequirementSchema>>;
 export const GuestRequirement = model("GuestRequirement", guestRequirementSchema);
+
+/** Per-guest, per-function RSVP & morning-of-function daily attendance state. */
+const functionRsvpSchema = new Schema(
+  {
+    organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true },
+    eventId: { type: Schema.Types.ObjectId, ref: "Event", required: true },
+    eventGuestId: { type: Schema.Types.ObjectId, ref: "EventGuest", required: true },
+    guestId: { type: Schema.Types.ObjectId, ref: "Guest", required: true },
+    sessionId: { type: Schema.Types.ObjectId, ref: "EventSession", required: true },
+    status: { type: String, enum: FUNCTION_RSVP_STATUSES, default: "pending" },
+    adultsCount: { type: Number, default: 0, min: 0, max: 50 },
+    childrenCount: { type: Number, default: 0, min: 0, max: 50 },
+    dailyAttendanceStatus: { type: String, enum: DAILY_ATTENDANCE_STATUSES, default: "pending" },
+    dailyConfirmedAt: { type: Date },
+    source: { type: String, enum: RSVP_SOURCES, default: "guest_portal" },
+    respondedAt: { type: Date },
+    history: [
+      {
+        _id: false,
+        previousStatus: String,
+        newStatus: String,
+        adultsCount: Number,
+        childrenCount: Number,
+        changedAt: Date,
+        source: String,
+        reason: String,
+      },
+    ],
+  },
+  { ...baseSchemaOptions(), collection: "functionRsvps" }
+);
+
+functionRsvpSchema.index({ organizationId: 1, eventGuestId: 1, sessionId: 1 }, { unique: true });
+functionRsvpSchema.index({ organizationId: 1, eventId: 1, sessionId: 1, status: 1 });
+functionRsvpSchema.plugin(tenantGuardPlugin);
+
+export type FunctionRsvpDoc = HydratedDocument<InferSchemaType<typeof functionRsvpSchema>>;
+export const FunctionRsvp = model("FunctionRsvp", functionRsvpSchema);

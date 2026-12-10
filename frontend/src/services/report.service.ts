@@ -50,7 +50,7 @@ export const reportService = {
   async exportReport(type: string, eventId?: string): Promise<void> {
     if (isMockEnabled()) {
       // Generate clean simulated CSV download in browser
-      const filename = `bizinvite_${type}_report_${new Date().toISOString().slice(0, 10)}.csv`;
+      const filename = `aamantra_${type}_report_${new Date().toISOString().slice(0, 10)}.csv`;
       const csvContent =
         "data:text/csv;charset=utf-8,Category,Metric,Value,Timestamp\n" +
         `Report,${type},Exported Successfully,${new Date().toISOString()}\n` +
@@ -64,6 +64,6 @@ export const reportService = {
       link.remove();
       return;
     }
-    await apiClient.downloadFile(`/api/v1/reports/${type}/export?eventId=${eventId || ""}`, `bizinvite_${type}_report.xlsx`);
+    await apiClient.downloadFile(`/api/v1/reports/${type}/export?eventId=${eventId || ""}`, `aamantra_${type}_report.xlsx`);
   },
 };

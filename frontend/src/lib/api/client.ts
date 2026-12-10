@@ -119,6 +119,12 @@ class ApiClient {
     if (token) {
       defaultHeaders["Authorization"] = `Bearer ${token}`;
     }
+    if (typeof window !== "undefined") {
+      const orgId = localStorage.getItem("bizinvite_current_org_id");
+      if (orgId) {
+        defaultHeaders["X-Organization-Id"] = orgId;
+      }
+    }
 
     let response = await fetch(url, {
       ...customConfig,

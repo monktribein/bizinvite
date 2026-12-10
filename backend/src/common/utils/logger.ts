@@ -24,7 +24,7 @@ const REDACT_PATHS = [
 
 export const logger = pino({
   level: env.NODE_ENV === "test" ? "silent" : env.LOG_LEVEL,
-  base: { service: "bizinvite-backend" },
+  base: { service: "aamantra-backend" },
   redact: { paths: REDACT_PATHS, censor: "[REDACTED]" },
   timestamp: pino.stdTimeFunctions.isoTime,
 });

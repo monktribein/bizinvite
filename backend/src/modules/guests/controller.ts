@@ -3,7 +3,7 @@ import { actorFromRequest } from "../../common/utils/context";
 import { sendPaginated, sendSuccess } from "../../common/utils/response";
 import { paginationSchema, parseId } from "../../common/validators/common";
 import { optInContact, optOutContact, resolveContact, setSuppression } from "./consent.service";
-import { communicationChangeSchema, createGuestSchema, listGuestsQuerySchema, updateGuestSchema } from "./schema";
+import { bulkAssignSessionsSchema, communicationChangeSchema, createGuestSchema, listGuestsQuerySchema, updateGuestSchema } from "./schema";
 import * as guestService from "./service";
 
 export async function list(req: Request, res: Response) {
@@ -62,4 +62,10 @@ export async function unsuppress(req: Request, res: Response) {
   const actor = actorFromRequest(req);
   await setSuppression(actor, await resolveContact(actor.organizationId, id), false);
   sendSuccess(req, res, { id, communicationSuppressed: false }, { message: "Communication resumed" });
+}
+
+export async function assignSessions(req: Request, res: Response) {
+  const body = bulkAssignSessionsSchema.parse(req.body);
+  const result = await guestService.bulkAssignSessions(actorFromRequest(req), body);
+  sendSuccess(req, res, result, { message: "Functions assigned to guests" });
 }

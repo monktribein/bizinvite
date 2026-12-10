@@ -41,6 +41,12 @@ function minutesOfDay(hhmm: string): number {
   return h * 60 + m;
 }
 
+/** "YYYY-MM-DD" in the given zone. */
+export function localDateKey(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
 /** "HH:MM" in the given zone. */
 export function localHourMinute(date: Date, timeZone: string): string {
   const p = zonedParts(date, timeZone);

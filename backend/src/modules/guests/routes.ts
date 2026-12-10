@@ -7,6 +7,7 @@ export const guestsRouter = Router();
 
 guestsRouter.get("/", requirePermission("guests:view"), controller.list);
 guestsRouter.post("/", requirePermission("guests:manage"), controller.create);
+guestsRouter.post("/assign-sessions", requirePermission("guests:manage"), controller.assignSessions);
 guestsRouter.get("/:id", requirePermission("guests:view"), controller.get);
 guestsRouter.patch("/:id", requirePermission("guests:manage"), controller.update);
 guestsRouter.delete("/:id", requirePermission("guests:manage"), controller.cancel);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SESSION_STATUSES } from "../../common/constants/enums";
 import { isoDateSchema, objectIdSchema } from "../../common/validators/common";
 
 const sessionFields = {
@@ -8,6 +9,9 @@ const sessionFields = {
   endTime: isoDateSchema,
   venueName: z.string().max(200).optional(),
   venueAddress: z.string().max(500).optional(),
+  googleMapsUrl: z.string().url("Enter a valid Google Maps URL").max(1000).optional().or(z.literal("").transform(() => undefined)),
+  timezone: z.string().trim().max(100).optional(),
+  status: z.enum(SESSION_STATUSES).optional(),
   dressCode: z.string().max(200).optional(),
   capacity: z.number().int().min(0).optional(),
 };

@@ -18,21 +18,32 @@ export function useRSVP(eventId?: string) {
     enabled: !!eventId,
   });
 
+  const functionSummaryQuery = useQuery({
+    queryKey: ["rsvp_function_summary", eventId],
+    queryFn: () => rsvpService.getFunctionSummary(eventId!),
+    enabled: !!eventId,
+  });
+
   const updateRSVPMutation = useMutation({
     mutationFn: ({
       guestId,
       status,
       count,
       requirements,
+      reason,
+      functions,
     }: {
       guestId: string;
       status: RSVPStatus;
       count?: number;
       requirements?: RSVPRecord["requirements"];
-    }) => rsvpService.updateRSVP(guestId, status, count, requirements),
+      reason?: string;
+      functions?: Array<{ sessionId: string; status: "attending" | "declined" | "maybe"; adultsCount: number; childrenCount: number }>;
+    }) => rsvpService.updateRSVP(guestId, status, count, requirements, { reason, functions }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["rsvps"] });
       queryClient.invalidateQueries({ queryKey: ["rsvp_summary"] });
+      queryClient.invalidateQueries({ queryKey: ["rsvp_function_summary"] });
       queryClient.invalidateQueries({ queryKey: ["guests"] });
     },
   });
@@ -42,6 +53,7 @@ export function useRSVP(eventId?: string) {
     isLoadingRSVPs: rsvpListQuery.isLoading,
     summary: rsvpSummaryQuery.data,
     isLoadingSummary: rsvpSummaryQuery.isLoading,
+    functionSummary: Array.isArray(functionSummaryQuery.data) ? functionSummaryQuery.data : [],
     updateRSVP: updateRSVPMutation.mutateAsync,
     isUpdating: updateRSVPMutation.isPending,
   };

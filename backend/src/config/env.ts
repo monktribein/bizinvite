@@ -67,9 +67,12 @@ const envSchema = z
     S3_SECRET_KEY: optionalString,
 
     QR_SIGNING_SECRET: z.string().min(32, "QR_SIGNING_SECRET must be at least 32 characters"),
+    GUEST_TOKEN_SECRET: optionalString.refine((v) => !v || v.length >= 32, "GUEST_TOKEN_SECRET must be at least 32 characters"),
 
     /** Public URL of this API, used for links sent to guests (pass QR images). Optional. */
     PUBLIC_BASE_URL: optionalString,
+    /** Approved Meta AUTHENTICATION template name for gate check-in OTP fallback. Optional. */
+    CHECKIN_OTP_TEMPLATE_NAME: optionalString,
 
     /**
      * Comma-separated DNS resolvers for Node (e.g. "8.8.8.8,1.1.1.1"). Optional; only needed where Node's
@@ -124,7 +127,7 @@ function loadEnv(): Env {
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `  - ${i.path.join(".") || "env"}: ${i.message}`).join("\n");
     // The logger depends on env, so report directly and stop before anything else starts.
-    process.stderr.write(`Invalid BizInvite environment configuration:\n${problems}\n`);
+    process.stderr.write(`Invalid Aamantra environment configuration:\n${problems}\n`);
     process.exit(1);
   }
   return parsed.data;

@@ -16,12 +16,20 @@ export interface TenantContext {
   crossTenant: boolean;
 }
 
+export interface GuestAuthContext {
+  organizationId: string;
+  eventId: string;
+  eventGuestId: string;
+  guestId: string;
+}
+
 declare global {
   namespace Express {
     interface Request {
       requestId: string;
       auth?: AuthContext;
       tenant?: TenantContext;
+      guestAuth?: GuestAuthContext;
       /** Session family of the access token (used by logout / organization switch). */
       sessionFamily?: string;
       rawBody?: Buffer;

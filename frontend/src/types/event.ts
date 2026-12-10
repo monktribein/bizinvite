@@ -41,7 +41,12 @@ export interface EventSession {
 export interface EventCheckInConfig {
   allowMultipleEntries: boolean;
   requirePassVerification: boolean;
+  requireConfirmedRsvpForEntry?: boolean;
+  passValidFromHoursBefore?: number;
+  passValidUntilHoursAfter?: number;
   activeGates: string[];
+  manualApprovalEnabled?: boolean;
+  manualApprovalPartyThreshold?: number;
 }
 
 export type EventCategory =

@@ -59,7 +59,7 @@ export function WhatsAppConnectionCard() {
 
   return (
     <Card className="max-w-3xl">
-      <CardHeader title="WhatsApp Business API (WABA) Connection" subtitle="Live Cloud API state reported by the BizInvite server" />
+      <CardHeader title="WhatsApp Business API (WABA) Connection" subtitle="Live Cloud API state reported by the Aamantra server" />
       <CardContent className="space-y-4 text-xs">
         {isLoading ? (
           <p className="text-slate-400">Checking WhatsApp connection...</p>

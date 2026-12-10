@@ -68,6 +68,8 @@ const eventGuestSchema = new Schema(
     notes: { type: String, maxlength: 2000 },
 
     invitedAt: { type: Date },
+    lastInvitedAt: { type: Date },
+    invitationSentCount: { type: Number, default: 0, min: 0 },
     rsvpStatus: { type: String, enum: RSVP_STATUSES, default: "no_response" },
     rsvpResponseTime: { type: Date },
 
@@ -78,8 +80,12 @@ const eventGuestSchema = new Schema(
     checkedInAt: { type: Date },
     checkedInCount: { type: Number, default: 0, min: 0 },
     lastCheckInGate: { type: String },
+
+    /** Rotating nonce for guest self-service links; never serialized to JSON. */
+    guestAccessNonce: { type: String },
+    guestAccessExpiresAt: { type: Date },
   },
-  { ...baseSchemaOptions(), collection: "eventGuests" }
+  { ...baseSchemaOptions(["guestAccessNonce"]), collection: "eventGuests" }
 );
 
 eventGuestSchema.index({ organizationId: 1, eventId: 1, guestId: 1 }, { unique: true });

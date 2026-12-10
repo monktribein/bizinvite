@@ -179,7 +179,7 @@ export default function PassesPage() {
         <div className="flex items-center gap-2.5">
           <Shield className="w-4 h-4 text-indigo-600 shrink-0" />
           <span>
-            QR tokens are HMAC-signed by the BizInvite backend and re-checked on every scan. Passes are also issued automatically when a
+            QR tokens are HMAC-signed by the Aamantra backend and re-checked on every scan. Passes are also issued automatically when a
             campaign is sent with <b>Include QR entry pass</b>.
           </span>
         </div>

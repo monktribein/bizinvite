@@ -37,7 +37,7 @@ const templateSchema = new Schema(
     buttons: [
       {
         _id: false,
-        type: { type: String, enum: ["QUICK_REPLY", "URL", "PHONE_NUMBER"] },
+        type: { type: String, enum: ["QUICK_REPLY", "URL", "PHONE_NUMBER", "FLOW"] },
         text: String,
         /** For QUICK_REPLY: the BizInvite action (ACTION_RSVP_YES, ACTION_RSVP_NO, ACTION_RSVP_MAYBE, ACTION_OPT_OUT). */
         payload: String,

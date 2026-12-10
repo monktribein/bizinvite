@@ -69,3 +69,32 @@ export const qrImageRateLimit = rateLimit({
   skip: skipInTests,
   handler: rateLimitedResponse,
 });
+
+function otpRateKey(req: Request): string {
+  const staff = req.auth?.userId ?? req.ip ?? "anon";
+  const device = typeof req.body?.deviceLabel === "string" ? req.body.deviceLabel.slice(0, 50) : typeof req.body?.gateId === "string" ? req.body.gateId.slice(0, 50) : "gate";
+  const guest = typeof req.body?.guestId === "string" ? req.body.guestId.slice(0, 32) : "guest";
+  return `${staff}|${device}|${guest}`;
+}
+
+/** Gate OTP sends are bounded per staff/device/guest (in addition to the 3/hour per-guest DB cap). */
+export const otpSendRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skip: skipInTests,
+  keyGenerator: otpRateKey,
+  handler: rateLimitedResponse,
+});
+
+/** Gate OTP verifications are tightly bounded per staff/device/guest. */
+export const otpVerifyRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skip: skipInTests,
+  keyGenerator: otpRateKey,
+  handler: rateLimitedResponse,
+});

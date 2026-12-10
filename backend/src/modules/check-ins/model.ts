@@ -15,11 +15,20 @@ const checkInSchema = new Schema(
     category: { type: String },
     gateId: { type: String, required: true },
     gateName: { type: String, required: true },
-    method: { type: String, enum: ["qr", "pass_code", "manual", "group"], required: true },
+    deviceLabel: { type: String },
+    functionId: { type: Schema.Types.ObjectId, ref: "EventSession" },
+    functionName: { type: String },
+    method: { type: String, enum: ["qr", "otp", "pass_code", "manual", "group"], required: true },
     paxAdmitted: { type: Number, default: 0 },
     totalAllowedPax: { type: Number, required: true },
     status: { type: String, enum: ["admitted", "duplicate_warning", "rejected"], required: true },
     reason: { type: String },
+    overrideReason: { type: String, enum: ["qr_missing", "no_phone_access", "wrong_number", "other"] },
+    overrideDetails: { type: String },
+    approverUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    approverName: { type: String },
+    approverRole: { type: String },
+    dedupeKey: { type: String },
     executiveUserId: { type: Schema.Types.ObjectId, ref: "User" },
     executiveName: { type: String },
     scannedAt: { type: Date, default: () => new Date() },
@@ -29,6 +38,8 @@ const checkInSchema = new Schema(
 
 checkInSchema.index({ organizationId: 1, eventId: 1, scannedAt: -1 });
 checkInSchema.index({ organizationId: 1, eventId: 1, status: 1, gateId: 1 });
+checkInSchema.index({ organizationId: 1, eventId: 1, functionId: 1, eventGuestId: 1, status: 1 });
+checkInSchema.index({ dedupeKey: 1 }, { unique: true, sparse: true });
 checkInSchema.index({ organizationId: 1, eventGuestId: 1 });
 checkInSchema.plugin(tenantGuardPlugin);
 
@@ -47,12 +58,20 @@ export function toCheckInDto(c: CheckInDoc) {
     eventId: String(c.eventId),
     gateId: c.gateId,
     gateName: c.gateName,
+    deviceLabel: c.deviceLabel ?? undefined,
+    functionId: c.functionId ? String(c.functionId) : undefined,
+    functionName: c.functionName ?? undefined,
     method: c.method,
     paxAdmitted: c.paxAdmitted,
     totalAllowedPax: c.totalAllowedPax,
     scannedAt: c.scannedAt.toISOString(),
+    executiveUserId: c.executiveUserId ? String(c.executiveUserId) : undefined,
     executiveName: c.executiveName ?? "",
     status: c.status,
     reason: c.reason ?? undefined,
+    overrideReason: c.overrideReason ?? undefined,
+    overrideDetails: c.overrideDetails ?? undefined,
+    approverName: c.approverName ?? undefined,
+    approverRole: c.approverRole ?? undefined,
   };
 }

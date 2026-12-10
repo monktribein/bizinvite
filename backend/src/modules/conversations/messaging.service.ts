@@ -22,7 +22,12 @@ export interface OutboundTemplateInput {
   headerMediaUrl?: string;
   /** WhatsApp media id of an uploaded image/video sent as the header. */
   headerMedia?: { type: "image" | "video"; id: string };
-  purpose: "campaign" | "reminder" | "pass" | "test";
+  flowToken?: string;
+  flowActionData?: Record<string, unknown>;
+  purpose: "invitation" | "schedule_update" | "campaign" | "reminder" | "function_day_check" | "pass_delivery" | "pass" | "test";
+  isResend?: boolean;
+  resendReason?: string;
+  idempotencyKey?: string;
   campaignId?: Id;
   campaignRecipientId?: Id;
   reminderRuleId?: Id;
@@ -78,9 +83,10 @@ export async function sendSessionToGuest(input: {
   text: string;
   /** Public https image; `text` becomes its caption. */
   imageUrl?: string;
-  purpose: "reply" | "pass";
+  purpose: "reply" | "pass" | "pass_delivery" | "confirmation" | "schedule_update" | "reminder";
   passId?: Id;
   scheduledJobId?: Id;
+  idempotencyKey?: string;
 }): Promise<MessageDoc> {
   const phoneNumberId = await phoneNumberIdFor(input.organizationId);
   const now = new Date();
@@ -109,6 +115,7 @@ export async function sendSessionToGuest(input: {
     purpose: input.purpose,
     passId: input.passId,
     scheduledJobId: input.scheduledJobId,
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
   });
   try {
     const result = await sendSessionMessage({
@@ -162,6 +169,9 @@ export async function sendTemplateToGuest(input: OutboundTemplateInput): Promise
     phoneNumberId,
     status: "queued",
     purpose: input.purpose,
+    isResend: input.isResend ?? false,
+    ...(input.resendReason ? { resendReason: input.resendReason } : {}),
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     campaignId: input.campaignId,
     campaignRecipientId: input.campaignRecipientId,
     reminderRuleId: input.reminderRuleId,
@@ -179,6 +189,8 @@ export async function sendTemplateToGuest(input: OutboundTemplateInput): Promise
         eventGuestId: input.eventGuestId ? String(input.eventGuestId) : undefined,
         headerMediaUrl: input.headerMediaUrl,
         headerMedia: input.headerMedia,
+        flowToken: input.flowToken,
+        flowActionData: input.flowActionData,
       }),
     });
     message.set({ waMessageId: result.waMessageId, status: "sent", sentAt: new Date(), dryRun: result.dryRun });

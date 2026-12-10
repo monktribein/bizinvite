@@ -169,4 +169,56 @@ describe("guests", () => {
     const search = await t.api.get(`/api/v1/guests?eventId=${e1.id}&search=mehta`);
     expect(search.body.data).toHaveLength(1);
   });
+
+  it("bulk-assigns guests to functions and supports session lifecycle updates", async () => {
+    const t = await setupTenant();
+    const e = await createEvent(t);
+    const s1 = (
+      await t.api.post("/api/v1/sessions", {
+        eventId: e.id,
+        name: "Mehendi",
+        startTime: "2026-11-19T11:00:00.000Z",
+        endTime: "2026-11-19T15:00:00.000Z",
+        googleMapsUrl: "https://maps.google.com/?q=Udaipur",
+        timezone: "Asia/Kolkata",
+      })
+    ).body.data;
+    const s2 = (
+      await t.api.post("/api/v1/sessions", {
+        eventId: e.id,
+        name: "Reception",
+        startTime: "2026-11-20T19:00:00.000Z",
+        endTime: "2026-11-20T23:00:00.000Z",
+      })
+    ).body.data;
+    expect(s1.status).toBe("scheduled");
+    expect(s1.googleMapsUrl).toBe("https://maps.google.com/?q=Udaipur");
+
+    const g1 = await createGuest(t, e.id, { name: "G1", mobile: "+919820000001" });
+    const g2 = await createGuest(t, e.id, { name: "G2", mobile: "+919820000002" });
+
+    const assign = await t.api.post("/api/v1/guests/assign-sessions", {
+      eventId: e.id,
+      eventGuestIds: [g1.id, g2.id],
+      sessionIds: [s1.id],
+      mode: "replace",
+    });
+    expect(assign.status).toBe(200);
+    expect(assign.body.data.modifiedCount).toBe(2);
+
+    const addSecond = await t.api.post("/api/v1/guests/assign-sessions", {
+      eventId: e.id,
+      eventGuestIds: [g1.id],
+      sessionIds: [s2.id],
+      mode: "add",
+    });
+    expect(addSecond.status).toBe(200);
+
+    const g1Detail = await t.api.get(`/api/v1/guests/${g1.id}`);
+    expect(g1Detail.body.data.invitedSessionIds).toEqual(expect.arrayContaining([s1.id, s2.id]));
+
+    const cancelSession = await t.api.patch(`/api/v1/sessions/${s1.id}`, { status: "cancelled" });
+    expect(cancelSession.status).toBe(200);
+    expect(cancelSession.body.data.status).toBe("cancelled");
+  });
 });

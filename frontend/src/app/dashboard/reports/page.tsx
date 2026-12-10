@@ -171,14 +171,26 @@ export default function ReportsPage() {
               title="Live Turnout & Entry Velocity"
               subtitle={`Peak Arrival Window: ${attendanceReport?.peakEntryHour || "N/A"}`}
               action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleExport("gate_attendance")}
-                  className="text-xs text-indigo-600"
-                >
-                  <Download className="w-3.5 h-3.5 mr-1" /> Export
-                </Button>
+                can("reports:export") ? (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleExport("gate_attendance")}
+                      className="text-xs text-indigo-600"
+                    >
+                      <Download className="w-3.5 h-3.5 mr-1" /> Export
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleExport("manual_overrides")}
+                      className="text-xs text-amber-700"
+                    >
+                      <Download className="w-3.5 h-3.5 mr-1" /> Overrides CSV
+                    </Button>
+                  </div>
+                ) : null
               }
             />
             <CardContent>
@@ -217,6 +229,70 @@ export default function ReportsPage() {
                     <div className="text-slate-400 py-3 text-center">No admissions recorded yet.</div>
                   )}
                 </div>
+
+                {(attendanceReport?.byMethod?.length || attendanceReport?.byFunction?.length || attendanceReport?.manualOverrides?.length) ? (
+                  <div className="space-y-3 pt-3 border-t border-slate-100 text-xs">
+                    {attendanceReport.byMethod && attendanceReport.byMethod.length > 0 && (
+                      <div>
+                        <span className="font-semibold text-slate-700 block mb-1">By Check-in Method:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {attendanceReport.byMethod.map((m) => (
+                            <span key={m.method} className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 uppercase">
+                              {m.method}: {m.pax} Pax ({m.count})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {attendanceReport.byFunction && attendanceReport.byFunction.length > 0 && (
+                      <div>
+                        <span className="font-semibold text-slate-700 block mb-1">By Function:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {attendanceReport.byFunction.map((f) => (
+                            <span key={f.functionId} className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                              {f.functionName}: {f.pax} Pax
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {attendanceReport.byGate && attendanceReport.byGate.length > 0 && (
+                      <div>
+                        <span className="font-semibold text-slate-700 block mb-1">By Gate &amp; Staff:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {attendanceReport.byGate.map((g) => (
+                            <span key={g.gateId} className="rounded bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] text-slate-700">
+                              {g.gateName}: {g.pax} Pax
+                            </span>
+                          ))}
+                          {attendanceReport.byStaff?.map((s) => (
+                            <span key={s.staffUserId || s.staffName} className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] text-emerald-800">
+                              {s.staffName}: {s.pax} Pax
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {attendanceReport.manualOverrides && attendanceReport.manualOverrides.length > 0 && (
+                      <div>
+                        <span className="font-semibold text-amber-800 block mb-1">
+                          Manual Overrides ({attendanceReport.manualOverrides.length}):
+                        </span>
+                        <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 rounded border border-amber-200 bg-amber-50/40">
+                          {attendanceReport.manualOverrides.map((o) => (
+                            <div key={o.id} className="px-2.5 py-1.5 text-[11px] flex flex-wrap justify-between gap-1">
+                              <span>
+                                <b>{o.guestName}</b> ({o.paxAdmitted} Pax) • {o.reason}
+                                {o.approverName ? ` • Approved by ${o.approverName}` : ""}
+                              </span>
+                              <span className="text-slate-500">by {o.staffName}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
               </div>
             </CardContent>
           </Card>

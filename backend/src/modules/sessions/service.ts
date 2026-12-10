@@ -3,6 +3,9 @@ import { Errors } from "../../common/errors/app-error";
 import type { ActorContext } from "../../common/utils/context";
 import { recordAudit } from "../audit";
 import { Event } from "../events/model";
+import { cancelPendingRemindersForSession } from "../reminder-rules/service";
+import { EventGuest } from "../guests/model";
+import { cancelRemovedFunctions } from "../rsvps/schedule-updates.service";
 import { EventSession, toSessionDto } from "./model";
 import type { createSessionSchema, updateSessionSchema } from "./schema";
 
@@ -33,11 +36,36 @@ export async function createSession(actor: ActorContext, input: z.infer<typeof c
 export async function updateSession(actor: ActorContext, sessionId: string, changes: z.infer<typeof updateSessionSchema>) {
   const session = await EventSession.findOne({ _id: sessionId, organizationId: actor.organizationId });
   if (!session) throw Errors.notFound("Session");
+  const prevStart = session.startTime.getTime();
+  const prevStatus = session.status;
   session.set(changes);
   if (session.endTime < session.startTime) {
     throw Errors.validation("endTime must be after startTime", { endTime: ["endTime must be after startTime"] });
   }
   await session.save();
+
+  if (changes.status === "cancelled" && prevStatus !== "cancelled") {
+    await cancelPendingRemindersForSession(actor.organizationId, String(session.eventId), session.id, "session_cancelled", true);
+    const affectedGuests = await EventGuest.find({
+      organizationId: actor.organizationId,
+      eventId: session.eventId,
+      rsvpStatus: { $ne: "cancelled" },
+      $or: [{ invitedSessionIds: session._id }, { invitedSessionIds: { $size: 0 } }],
+    });
+    for (const inv of affectedGuests) {
+      await cancelRemovedFunctions({
+        organizationId: actor.organizationId,
+        eventId: String(session.eventId),
+        invitation: inv,
+        removedSessionIds: [session.id as string],
+        reason: `Function "${session.name}" cancelled`,
+        actor,
+      });
+    }
+  } else if (changes.startTime && session.startTime.getTime() !== prevStart) {
+    await cancelPendingRemindersForSession(actor.organizationId, String(session.eventId), session.id, "session_rescheduled", false);
+  }
+
   await recordAudit(actor, {
     action: "session.updated",
     resourceType: "event",

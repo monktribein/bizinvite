@@ -1,32 +1,70 @@
 import { apiClient } from "@/lib/api/client";
 import { mockAdapter } from "@/lib/api/mock-adapter";
 import { isMockEnabled } from "./config";
-import { CheckInResponse, CheckInLiveSummary } from "@/types/checkin";
+import {
+  CheckInLiveSummary,
+  CheckInLookupGuest,
+  CheckInResponse,
+  ManualCheckInRequest,
+  SendOtpResponse,
+} from "@/types/checkin";
 
 export const checkInService = {
-  async scanQRCode(qrData: string, gateId: string, paxCount = 1, eventId?: string): Promise<CheckInResponse> {
+  async scanQRCode(
+    qrData: string,
+    gateId: string,
+    paxCount = 1,
+    eventId?: string,
+    functionId?: string,
+    deviceLabel?: string
+  ): Promise<CheckInResponse> {
     if (isMockEnabled()) {
       return mockAdapter.scanQRCode(qrData, gateId, paxCount);
     }
-    // eventId makes the backend reject passes issued for another event of the organization.
     const response = await apiClient.post<CheckInResponse>("/api/v1/check-ins/scan", {
       qrData,
       gateId,
       paxCount,
       eventId,
+      ...(functionId ? { functionId } : {}),
+      ...(deviceLabel ? { deviceLabel } : {}),
     });
     return response.data;
   },
 
-  async manualCheckIn(guestId: string, gateId: string, paxCount: number): Promise<CheckInResponse> {
+  async sendOtp(input: {
+    eventId: string;
+    guestId: string;
+    functionId?: string;
+    deviceLabel?: string;
+  }): Promise<SendOtpResponse> {
+    const response = await apiClient.post<SendOtpResponse>("/api/v1/check-ins/otp/send", input);
+    return response.data;
+  },
+
+  async verifyOtp(input: {
+    eventId: string;
+    guestId: string;
+    code: string;
+    gateId: string;
+    paxCount: number;
+    functionId?: string;
+    deviceLabel?: string;
+  }): Promise<CheckInResponse> {
+    const response = await apiClient.post<CheckInResponse>("/api/v1/check-ins/otp/verify", input);
+    return response.data;
+  },
+
+  async manualCheckIn(input: ManualCheckInRequest): Promise<CheckInResponse> {
     if (isMockEnabled()) {
-      return mockAdapter.manualCheckIn(guestId, gateId, paxCount);
+      return mockAdapter.manualCheckIn(input.guestId, input.gateId, input.paxCount);
     }
-    const response = await apiClient.post<CheckInResponse>("/api/v1/check-ins/manual", {
-      guestId,
-      gateId,
-      paxCount,
-    });
+    const response = await apiClient.post<CheckInResponse>("/api/v1/check-ins/manual", input);
+    return response.data;
+  },
+
+  async lookupGuests(eventId: string, q: string): Promise<CheckInLookupGuest[]> {
+    const response = await apiClient.get<CheckInLookupGuest[]>("/api/v1/check-ins/lookup", { eventId, q });
     return response.data;
   },
 

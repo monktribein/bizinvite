@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { env } from "../../config/env";
 import { Errors } from "../../common/errors/app-error";
 import type { ActorContext } from "../../common/utils/context";
 import { systemActor } from "../../common/utils/context";
@@ -8,11 +9,13 @@ import { normalizeMobile } from "../../common/utils/mobile";
 import type { Pagination } from "../../common/validators/common";
 import { cancelPendingJobs, enqueueJob } from "../../scheduler/jobs";
 import { recordAudit } from "../audit";
+import { assertActiveSubscription } from "../billing/entitlements.service";
 import { phoneNumberIdFor, sendTemplateToGuest } from "../conversations/messaging.service";
-import { WhatsAppSendError } from "../conversations/whatsapp.client";
+import { uploadMedia, WhatsAppSendError } from "../conversations/whatsapp.client";
 import { Event } from "../events/model";
 import { findEventOrThrow } from "../events/service";
 import { applyPermanentSendFailure } from "../guests/consent.service";
+import { issueGuestAccessToken, signFlowToken } from "../guests/guest-token";
 import { EventGuest, Guest } from "../guests/model";
 import { Organization } from "../organizations/model";
 import { assertTemplateCarriesPass, ensureCurrentPass, passToken, publicQrUrl, SAMPLE_PASS_CODE, sampleQrUrl } from "../passes/service";
@@ -26,8 +29,12 @@ import {
   CampaignMediaType,
   ensureWhatsAppMedia,
   resolveCampaignMedia,
+  saveCampaignMedia,
   uploadStoredMediaToWhatsApp,
 } from "./media";
+import { buildDefaultRoyalCardPng } from "../invitations/default-card-png";
+import { SystemCardTemplate } from "../invitations/model";
+import { getDefaultSystemTemplateForCategory, normalizeTemplateCategory } from "../invitations/system-templates";
 import { Campaign, CampaignDoc, CampaignRecipient } from "./model";
 import type { CreateCampaignInput, TargetSegmentInput, UpdateCampaignInput } from "./schema";
 
@@ -43,15 +50,50 @@ export const NO_AUDIENCE_REASON =
 /** Transient send failures allowed per recipient before it is marked failed. */
 const MAX_RECIPIENT_SEND_ATTEMPTS = 3;
 
-type Metrics = { totalTargeted: number; sent: number; delivered: number; read: number; failed: number; suppressed: number; pending: number };
+type Metrics = {
+  totalTargeted: number;
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  suppressed: number;
+  pending: number;
+  attending: number;
+  declined: number;
+  maybe: number;
+  noResponse: number;
+};
 
 async function metricsFor(organizationId: string, campaignIds: string[]): Promise<Map<string, Metrics>> {
-  const rows = await CampaignRecipient.aggregate<{ _id: { c: unknown; s: string }; n: number }>([
-    { $match: { organizationId: toObjectId(organizationId), campaignId: { $in: campaignIds.map(toObjectId) } } },
-    { $group: { _id: { c: "$campaignId", s: "$status" }, n: { $sum: 1 } } },
+  const objectIds = campaignIds.map(toObjectId);
+  const [rows, rsvpRows] = await Promise.all([
+    CampaignRecipient.aggregate<{ _id: { c: unknown; s: string }; n: number }>([
+      { $match: { organizationId: toObjectId(organizationId), campaignId: { $in: objectIds } } },
+      { $group: { _id: { c: "$campaignId", s: "$status" }, n: { $sum: 1 } } },
+    ]),
+    CampaignRecipient.aggregate<{ _id: { c: unknown; r: string }; n: number }>([
+      { $match: { organizationId: toObjectId(organizationId), campaignId: { $in: objectIds } } },
+      { $lookup: { from: EventGuest.collection.name, localField: "eventGuestId", foreignField: "_id", as: "guest" } },
+      { $unwind: { path: "$guest", preserveNullAndEmptyArrays: true } },
+      { $group: { _id: { c: "$campaignId", r: { $ifNull: ["$guest.rsvpStatus", "no_response"] } }, n: { $sum: 1 } } },
+    ]),
   ]);
   const map = new Map<string, Metrics>();
-  for (const id of campaignIds) map.set(id, { totalTargeted: 0, sent: 0, delivered: 0, read: 0, failed: 0, suppressed: 0, pending: 0 });
+  for (const id of campaignIds) {
+    map.set(id, {
+      totalTargeted: 0,
+      sent: 0,
+      delivered: 0,
+      read: 0,
+      failed: 0,
+      suppressed: 0,
+      pending: 0,
+      attending: 0,
+      declined: 0,
+      maybe: 0,
+      noResponse: 0,
+    });
+  }
   for (const row of rows) {
     const m = map.get(String(row._id.c))!;
     m.totalTargeted += row.n;
@@ -62,6 +104,14 @@ async function metricsFor(organizationId: string, campaignIds: string[]): Promis
     if (row._id.s === "failed") m.failed += row.n;
     if (row._id.s === "suppressed") m.suppressed += row.n;
     if (row._id.s === "pending") m.pending += row.n;
+  }
+  for (const row of rsvpRows) {
+    const m = map.get(String(row._id.c));
+    if (!m) continue;
+    if (row._id.r === "attending") m.attending += row.n;
+    else if (row._id.r === "declined") m.declined += row.n;
+    else if (row._id.r === "maybe") m.maybe += row.n;
+    else if (row._id.r === "no_response") m.noResponse += row.n;
   }
   return map;
 }
@@ -84,13 +134,35 @@ function qrFillsHeader(template: Pick<TemplateDoc, "headerType">, campaign: { in
 /** Frontend `Campaign` shape. */
 async function toCampaignDtos(organizationId: string, campaigns: CampaignDoc[]) {
   const ids = campaigns.map((c) => c.id as string);
-  const [metrics, events] = await Promise.all([
+  const selectedIds = [...new Set(campaigns.flatMap((c) => (c.targetSegment?.eventGuestIds ?? []).slice(0, 5)))];
+  const [metrics, events, recipientPreviewRows, selectedGuests] = await Promise.all([
     metricsFor(organizationId, ids),
     Event.find({ organizationId, _id: { $in: [...new Set(campaigns.map((c) => String(c.eventId)))] } }).select("name"),
+    ids.length
+      ? CampaignRecipient.aggregate<{ _id: unknown; names: string[] }>([
+          { $match: { organizationId: toObjectId(organizationId), campaignId: { $in: ids.map(toObjectId) } } },
+          { $sort: { guestName: 1 } },
+          { $group: { _id: "$campaignId", names: { $push: "$guestName" } } },
+          { $project: { names: { $slice: ["$names", 5] } } },
+        ])
+      : Promise.resolve([]),
+    selectedIds.length
+      ? EventGuest.find({ organizationId, _id: { $in: selectedIds } }).select("name")
+      : Promise.resolve([]),
   ]);
   const eventNames = new Map(events.map((e) => [e.id as string, e.name]));
+  const namesByCampaign = new Map(recipientPreviewRows.map((r) => [String(r._id), r.names]));
+  const selectedNameById = new Map(selectedGuests.map((g) => [String(g._id), g.name]));
   return campaigns.map((c) => {
     const m = metrics.get(c.id)!;
+    const fromRecipients = namesByCampaign.get(c.id) ?? [];
+    const recipientNames =
+      fromRecipients.length > 0
+        ? fromRecipients
+        : (c.targetSegment?.eventGuestIds ?? [])
+            .slice(0, 5)
+            .map((gid) => selectedNameById.get(String(gid)))
+            .filter((n): n is string => Boolean(n));
     return {
       id: c.id as string,
       organizationId: String(c.organizationId),
@@ -107,6 +179,7 @@ async function toCampaignDtos(organizationId: string, campaigns: CampaignDoc[]) 
         sessionIds: (c.targetSegment?.sessionIds ?? []).map(String),
         groupIds: (c.targetSegment?.groupIds ?? []).map(String),
         onlyUninvited: c.targetSegment?.onlyUninvited ?? undefined,
+        onlyInvited: c.targetSegment?.onlyInvited ?? undefined,
         /** Number of explicitly selected guests (the ids themselves are returned by GET /campaigns/:id). */
         selectedGuestCount: c.targetSegment?.eventGuestIds?.length ?? 0,
       },
@@ -120,6 +193,7 @@ async function toCampaignDtos(organizationId: string, campaigns: CampaignDoc[]) 
       /** Unset while a running campaign's dispatch job has not yet built the recipient list. */
       recipientsBuiltAt: c.recipientsBuiltAt?.toISOString(),
       metrics: { ...m, totalTargeted: Math.max(m.totalTargeted, c.totalTargeted ?? 0) },
+      recipientNames,
       failureReason: c.failureReason ?? undefined,
       createdAt: (c.get("createdAt") as Date).toISOString(),
     };
@@ -192,12 +266,62 @@ async function enqueueDispatch(campaign: CampaignDoc) {
 }
 
 export async function createCampaign(actor: ActorContext, input: CreateCampaignInput) {
+  if (!input.draft) {
+    await assertActiveSubscription(actor.organizationId);
+  }
   const event = await findEventOrThrow(actor.organizationId, input.eventId);
   if (["cancelled", "completed"].includes(event.status)) throw Errors.conflict(`Cannot create a campaign for a ${event.status} event`);
   const template = await findTemplateOrThrow(actor.organizationId, input.templateId);
   assertTemplateSendable(template);
   await validateSegment(actor.organizationId, input.eventId, input.targetSegment);
-  const media = input.mediaId ? await resolveCampaignMedia(actor.organizationId, input.mediaId) : undefined;
+  let media = input.mediaId ? await resolveCampaignMedia(actor.organizationId, input.mediaId) : undefined;
+  const savedCard = event.invitationCard;
+  const sysTpl =
+    (savedCard?.templateId ? await SystemCardTemplate.findById(savedCard.templateId) : null) ??
+    (await getDefaultSystemTemplateForCategory(event.category));
+
+  const invitationCardSnapshot = savedCard
+    ? {
+        templateId: savedCard.templateId ? String(savedCard.templateId) : sysTpl.id,
+        templateSlug: savedCard.templateSlug || sysTpl.slug,
+        language: savedCard.language || "bilingual",
+        personalizeName: savedCard.personalizeName ?? true,
+        fieldValues: savedCard.fieldValues ?? {},
+        theme: sysTpl.theme,
+        category: normalizeTemplateCategory(event.category),
+      }
+    : undefined;
+
+  if (!media && input.useBuiltInCard && !input.includePass && template.headerType === "IMAGE") {
+    const sessions = await EventSession.find({ organizationId: actor.organizationId, eventId: event._id }).sort({ startTime: 1 }).select("name");
+    const ctx = buildVariableContext({
+      event,
+      sessionNames: sessions.map((s) => s.name),
+    });
+    const fv = savedCard?.fieldValues;
+    const png = buildDefaultRoyalCardPng({
+      eventName: fv?.eventTitle || ctx.event_name || event.name,
+      hostNames: fv?.hostNames || ctx.host_names || undefined,
+      eventDate: fv?.dateText || ctx.event_date || undefined,
+      eventTime: fv?.timeText || ctx.event_time || undefined,
+      venue: fv?.venueText || [ctx.venue, ctx.venue_city].filter(Boolean).join(", "),
+      sessionsSummary: fv?.functionsText || ctx.session_names || undefined,
+      customMessage: fv?.customMessage || undefined,
+      speakerLine: fv?.speakerLine || undefined,
+      dressCode: fv?.dressCode || undefined,
+      sevadarContact: fv?.sevadarContact || undefined,
+      language: (savedCard?.language as "en" | "hi" | "bilingual") || "bilingual",
+      category: normalizeTemplateCategory(event.category),
+      theme: sysTpl.theme ?? undefined,
+    });
+    const saved = await saveCampaignMedia(actor, {
+      buffer: png,
+      mimetype: "image/png",
+      originalname: "aamantra-royal-invitation.png",
+      size: png.length,
+    });
+    media = await resolveCampaignMedia(actor.organizationId, saved.id);
+  }
   assertCampaignContent(template, media?.type, input.includePass);
 
   const scheduled = input.scheduledFor && input.scheduledFor.getTime() > Date.now();
@@ -212,6 +336,10 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
     targetSegment: input.targetSegment,
     media,
     includePass: input.includePass,
+    useBuiltInCard: input.useBuiltInCard,
+    invitationCardSnapshot,
+    isResend: Boolean(input.isResend),
+    resendReason: input.resendReason?.trim() || undefined,
     scheduledFor: input.scheduledFor,
     startedAt: status === "running" ? new Date() : undefined,
     createdBy: actor.userId,
@@ -219,14 +347,15 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
   if (status !== "draft") await enqueueDispatch(campaign);
 
   await recordAudit(actor, {
-    action: status === "running" ? "campaign.sent" : "campaign.created",
+    action: input.isResend ? "campaign.invitation_resent" : status === "running" ? "campaign.sent" : "campaign.created",
     resourceType: "campaign",
     resourceId: campaign.id,
-    details: `${status === "running" ? "Launched" : status === "scheduled" ? "Scheduled" : "Created"} campaign "${campaign.name}"`,
+    details: `${input.isResend ? "Resent" : status === "running" ? "Launched" : status === "scheduled" ? "Scheduled" : "Created"} campaign "${campaign.name}"`,
     metadata: {
       status,
       scheduledFor: input.scheduledFor,
       templateName: template.name,
+      ...(input.isResend ? { isResend: true, resendReason: input.resendReason } : {}),
       eventId: event.id,
       mediaType: media?.type,
       includePass: input.includePass,
@@ -272,6 +401,7 @@ export async function updateCampaign(actor: ActorContext, campaignId: string, ch
 
 /** Starts a draft/scheduled campaign now, or schedules it when scheduledFor is in the future. */
 export async function sendCampaign(actor: ActorContext, campaignId: string) {
+  await assertActiveSubscription(actor.organizationId);
   const campaign = await findCampaignOrThrow(actor.organizationId, campaignId);
   if (!["draft", "scheduled"].includes(campaign.status)) throw Errors.conflict(`A ${campaign.status} campaign cannot be sent`);
   const template = await findTemplateOrThrow(actor.organizationId, String(campaign.templateId));
@@ -362,6 +492,11 @@ export async function listRecipients(organizationId: string, campaignId: string,
       .limit(page.limit),
     CampaignRecipient.countDocuments(query),
   ]);
+  const guestIds = items.map((r) => r.eventGuestId);
+  const guests = guestIds.length
+    ? await EventGuest.find({ organizationId, _id: { $in: guestIds } }).select("rsvpStatus")
+    : [];
+  const rsvpByGuestId = new Map(guests.map((g) => [String(g._id), g.rsvpStatus]));
   return {
     items: items.map((r) => ({
       id: r.id as string,
@@ -370,6 +505,7 @@ export async function listRecipients(organizationId: string, campaignId: string,
       guestName: r.guestName,
       mobile: r.mobile,
       status: r.status,
+      rsvpStatus: rsvpByGuestId.get(String(r.eventGuestId)) ?? "no_response",
       sentAt: r.sentAt?.toISOString(),
       deliveredAt: r.deliveredAt?.toISOString(),
       readAt: r.readAt?.toISOString(),
@@ -475,6 +611,7 @@ type SegmentFilter = {
   sessionIds?: Array<string | Types.ObjectId> | null;
   groupIds?: Array<string | Types.ObjectId> | null;
   onlyUninvited?: boolean | null;
+  onlyInvited?: boolean | null;
   eventGuestIds?: Array<string | Types.ObjectId> | null;
 };
 
@@ -483,7 +620,12 @@ type SegmentFilter = {
  * more condition, so every other filter and the cancelled-invitation rule still apply.
  * Values are ObjectIds so the filter also works in aggregations.
  */
-function segmentQuery(organizationId: string | Types.ObjectId, eventId: string | Types.ObjectId, s: SegmentFilter = {}): Record<string, unknown> {
+function segmentQuery(
+  organizationId: string | Types.ObjectId,
+  eventId: string | Types.ObjectId,
+  s: SegmentFilter = {},
+  options: { isResend?: boolean } = {}
+): Record<string, unknown> {
   const query: Record<string, unknown> = {
     organizationId: toObjectId(organizationId),
     eventId: toObjectId(eventId),
@@ -493,7 +635,8 @@ function segmentQuery(organizationId: string | Types.ObjectId, eventId: string |
   if (s.onlyVip) query.isVip = true;
   if (s.sessionIds?.length) query.invitedSessionIds = { $in: s.sessionIds.map(toObjectId) };
   if (s.groupIds?.length) query.groupId = { $in: s.groupIds.map(toObjectId) };
-  if (s.onlyUninvited) query.invitedAt = { $exists: false };
+  if (s.onlyUninvited || (!options.isResend && !s.onlyInvited)) query.invitedAt = { $exists: false };
+  else if (s.onlyInvited) query.invitedAt = { $exists: true };
   if (s.eventGuestIds?.length) query._id = { $in: s.eventGuestIds.map(toObjectId) };
   return query;
 }
@@ -502,29 +645,41 @@ function segmentQuery(organizationId: string | Types.ObjectId, eventId: string |
  * Who a segment reaches, before anything is sent: matched invitations, and how many of them
  * the consent rules would suppress (the same rules the dispatch job applies).
  */
-export async function previewAudience(organizationId: string, input: { eventId: string; targetSegment: TargetSegmentInput }) {
+export async function previewAudience(
+  organizationId: string,
+  input: { eventId: string; targetSegment: TargetSegmentInput; isResend?: boolean }
+) {
   await findEventOrThrow(organizationId, input.eventId);
   await validateSegment(organizationId, input.eventId, input.targetSegment);
-  const rows = await EventGuest.aggregate<{ _id: string | null; n: number }>([
-    { $match: segmentQuery(organizationId, input.eventId, input.targetSegment) },
-    { $lookup: { from: Guest.collection.name, localField: "guestId", foreignField: "_id", as: "contact" } },
-    { $unwind: { path: "$contact", preserveNullAndEmptyArrays: true } },
-    {
-      $group: {
-        _id: {
-          $switch: {
-            branches: [
-              { case: { $eq: [{ $ifNull: ["$contact._id", null] }, null] }, then: "contact_missing" },
-              { case: { $eq: ["$contact.optedOut", true] }, then: "opted_out" },
-              { case: { $eq: ["$contact.communicationSuppressed", true] }, then: "suppressed" },
-              { case: { $eq: ["$contact.mobileValid", false] }, then: "invalid_mobile" },
-            ],
-            default: null,
+  const skipAlreadyInvited = !input.isResend && !input.targetSegment.onlyInvited;
+  const [rows, alreadyInvitedSkipped] = await Promise.all([
+    EventGuest.aggregate<{ _id: string | null; n: number }>([
+      { $match: segmentQuery(organizationId, input.eventId, input.targetSegment, { isResend: input.isResend }) },
+      { $lookup: { from: Guest.collection.name, localField: "guestId", foreignField: "_id", as: "contact" } },
+      { $unwind: { path: "$contact", preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: {
+            $switch: {
+              branches: [
+                { case: { $eq: [{ $ifNull: ["$contact._id", null] }, null] }, then: "contact_missing" },
+                { case: { $eq: ["$contact.optedOut", true] }, then: "opted_out" },
+                { case: { $eq: ["$contact.communicationSuppressed", true] }, then: "suppressed" },
+                { case: { $eq: ["$contact.mobileValid", false] }, then: "invalid_mobile" },
+              ],
+              default: null,
+            },
           },
+          n: { $sum: 1 },
         },
-        n: { $sum: 1 },
       },
-    },
+    ]),
+    skipAlreadyInvited
+      ? EventGuest.countDocuments({
+          ...segmentQuery(organizationId, input.eventId, input.targetSegment, { isResend: true }),
+          invitedAt: { $exists: true },
+        })
+      : Promise.resolve(0),
   ]);
   const suppressed: Record<string, number> = {};
   let matched = 0;
@@ -537,6 +692,7 @@ export async function previewAudience(organizationId: string, input: { eventId: 
   return {
     matched,
     eligible,
+    alreadyInvitedSkipped,
     suppressed,
     // Selected guests the other filters exclude (for example a cancelled invitation).
     selectedNotMatched: input.targetSegment.eventGuestIds ? input.targetSegment.eventGuestIds.length - matched : 0,
@@ -590,7 +746,9 @@ export async function dispatchCampaign(
   if (!campaign.recipientsBuiltAt) {
     let lastId: unknown = null;
     let total = 0;
-    const audience = segmentQuery(data.organizationId, campaign.eventId, campaign.targetSegment ?? {});
+    const audience = segmentQuery(data.organizationId, campaign.eventId, campaign.targetSegment ?? {}, {
+      isResend: Boolean(campaign.isResend),
+    });
     const selection = audience._id as Record<string, unknown> | undefined;
     for (;;) {
       // Keyset pagination on _id, merged with (never replacing) an explicit guest selection.
@@ -656,6 +814,13 @@ export async function dispatchCampaign(
   try {
     await ensureWhatsAppMedia(campaign, await phoneNumberIdFor(data.organizationId));
   } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      await CampaignRecipient.updateOne(
+        { _id: recipient._id, organizationId: data.organizationId },
+        { $set: { status: "suppressed", suppressionReason: "already_invited" } }
+      );
+      return { skipped: "already_invited" };
+    }
     if (err instanceof WhatsAppSendError && err.accountLevel) {
       await pauseForAccountProblem(data.organizationId, campaign.id, err);
       return { skipped: "whatsapp_account_error" };
@@ -789,9 +954,40 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
     return { skipped: blockReason };
   }
 
-  const sessions = invitation!.invitedSessionIds?.length
-    ? await EventSession.find({ organizationId: data.organizationId, _id: { $in: invitation!.invitedSessionIds } }).select("name")
-    : [];
+  const sessions = await EventSession.find({
+    organizationId: data.organizationId,
+    eventId: event!._id,
+    status: { $ne: "cancelled" },
+    ...(invitation!.invitedSessionIds?.length ? { _id: { $in: invitation!.invitedSessionIds } } : {}),
+  })
+    .select("name startTime venueName")
+    .sort({ startTime: 1 });
+
+  const { token: portalToken } = await issueGuestAccessToken(invitation!);
+  const portalBase = (env.FRONTEND_URL ?? env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
+  const guestPortalUrl = portalBase ? `${portalBase}/guest/${portalToken}` : `/guest/${portalToken}`;
+
+  const hasFlowButton = (template!.buttons ?? []).some((b) => b.type === "FLOW");
+  const useFlow = hasFlowButton && (event!.rsvpConfig?.rsvpMode ?? "buttons_and_link") === "flow";
+  const flowToken = useFlow
+    ? signFlowToken({ o: data.organizationId, e: event!.id as string, g: invitation!.id as string, c: campaign.id as string })
+    : undefined;
+  const tz = event!.timezone ?? "Asia/Kolkata";
+  const flowActionData = useFlow
+    ? {
+        event_name: event!.name,
+        guest_name: invitation!.name,
+        max_pax: 1 + invitation!.allowedCompanions,
+        functions: sessions.map((s) => ({
+          id: s.id as string,
+          title: s.name,
+          description: `${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: tz }).format(s.startTime)} • ${s.venueName || event!.venue?.name || ""}`.slice(0, 72),
+        })),
+        collect_accommodation: Boolean(event!.rsvpConfig?.collectAccommodation),
+        collect_transport: Boolean(event!.rsvpConfig?.collectTransport),
+        portal_url: guestPortalUrl,
+      }
+    : undefined;
 
   try {
     // The guest's QR entry pass is issued on first send and reused on later ones.
@@ -802,11 +998,56 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
       return { skipped: "pass_not_active" };
     }
     const passUrl = pass ? publicQrUrl(passToken(pass)) : undefined;
-    const headerMedia = await ensureWhatsAppMedia(campaign, await phoneNumberIdFor(data.organizationId));
+    const senderPhoneId = await phoneNumberIdFor(data.organizationId);
+    let headerMedia = await ensureWhatsAppMedia(campaign, senderPhoneId);
+    const snap = campaign.invitationCardSnapshot as
+      | {
+          personalizeName?: boolean;
+          language?: "en" | "hi" | "bilingual";
+          category?: "wedding" | "corporate" | "spiritual";
+          theme?: Record<string, string>;
+          fieldValues?: Record<string, string>;
+        }
+      | undefined;
+
+    if (campaign.useBuiltInCard && !campaign.includePass && template!.headerType === "IMAGE" && snap?.personalizeName) {
+      const ctx = buildVariableContext({
+        event: event!,
+        invitation,
+        organizationName: org?.name,
+        sessionNames: sessions.map((s) => s.name),
+      });
+      const fv = snap.fieldValues ?? {};
+      const personalPng = buildDefaultRoyalCardPng({
+        eventName: fv.eventTitle || ctx.event_name || event!.name,
+        hostNames: fv.hostNames || ctx.host_names || undefined,
+        eventDate: fv.dateText || ctx.event_date || undefined,
+        eventTime: fv.timeText || ctx.event_time || undefined,
+        venue: fv.venueText || [ctx.venue, ctx.venue_city].filter(Boolean).join(", "),
+        sessionsSummary: fv.functionsText || ctx.session_names || undefined,
+        guestName: invitation!.name,
+        customMessage: fv.customMessage || undefined,
+        speakerLine: fv.speakerLine || undefined,
+        dressCode: fv.dressCode || undefined,
+        sevadarContact: fv.sevadarContact || undefined,
+        language: snap.language || "bilingual",
+        category: snap.category || normalizeTemplateCategory(event!.category),
+        theme: snap.theme,
+      });
+      const uploadedId = await uploadMedia({
+        phoneNumberId: senderPhoneId,
+        buffer: personalPng,
+        mimeType: "image/png",
+        filename: `invite-${String(invitation!._id)}.png`,
+      });
+      headerMedia = { type: "image", id: uploadedId };
+    }
     const message = await sendTemplateToGuest({
       organizationId: data.organizationId,
       headerMedia,
       headerMediaUrl: pass && qrFillsHeader(template!, campaign) ? passUrl : undefined,
+      flowToken,
+      flowActionData,
       passId: pass?._id,
       mobile: contact!.mobile,
       guestName: contact!.name,
@@ -820,8 +1061,11 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
         organizationName: org?.name,
         sessionNames: sessions.map((s) => s.name),
         pass: pass ? { passCode: pass.passCode, url: passUrl } : undefined,
+        guestPortalUrl,
       }),
-      purpose: "campaign",
+      purpose: "invitation",
+      isResend: Boolean(campaign.isResend),
+      resendReason: campaign.resendReason ?? undefined,
       campaignId: campaign._id,
       campaignRecipientId: recipient._id,
     });
@@ -829,11 +1073,26 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
       { _id: recipient._id, organizationId: data.organizationId, status: "pending" },
       { $set: { status: "sent", sentAt: message.sentAt, messageId: message._id, waMessageId: message.waMessageId } }
     );
-    await EventGuest.updateOne({ _id: invitation!._id, organizationId: data.organizationId, invitedAt: { $exists: false } }, { $set: { invitedAt: new Date() } });
+    const sentTime = message.sentAt ?? new Date();
+    await EventGuest.updateOne(
+      { _id: invitation!._id, organizationId: data.organizationId, invitedAt: { $exists: false } },
+      { $set: { invitedAt: sentTime } }
+    );
+    await EventGuest.updateOne(
+      { _id: invitation!._id, organizationId: data.organizationId },
+      { $set: { lastInvitedAt: sentTime }, $inc: { invitationSentCount: 1 } }
+    );
     if (pass) {
       await Pass.updateOne({ _id: pass._id, organizationId: data.organizationId }, { $set: { deliveryStatus: "sent", lastSentAt: message.sentAt ?? new Date() } });
     }
   } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      await CampaignRecipient.updateOne(
+        { _id: recipient._id, organizationId: data.organizationId },
+        { $set: { status: "suppressed", suppressionReason: "already_invited" } }
+      );
+      return { skipped: "already_invited" };
+    }
     if (err instanceof WhatsAppSendError && err.accountLevel) {
       // Not this guest's fault: keep them pending (unclaimed, no attempt counted) and stop the campaign.
       await CampaignRecipient.updateOne({ _id: recipient._id, organizationId: data.organizationId }, { $unset: { claimedAt: 1 } });

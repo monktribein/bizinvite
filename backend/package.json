@@ -1,8 +1,8 @@
 {
-  "name": "bizinvite-backend",
+  "name": "aamantra-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "BizInvite API and MongoDB-backed job scheduler (Event Invitation, RSVP & Reminder Automation Platform)",
+  "description": "Aamantra API and MongoDB-backed job scheduler (Event Invitation, RSVP & Reminder Automation Platform)",
   "main": "dist/server.js",
   "engines": {
     "node": ">=20"
@@ -18,11 +18,13 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "seed:roles": "tsx scripts/seed-roles.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1138.0",
     "@aws-sdk/s3-request-presigner": "^3.1138.0",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.20.4",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",

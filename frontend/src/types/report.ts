@@ -32,6 +32,24 @@ export interface AttendanceReport {
     hour: string;
     count: number;
   }>;
+  byMethod?: Array<{ method: string; pax: number; count: number }>;
+  byFunction?: Array<{ functionId: string; functionName: string; pax: number; count: number }>;
+  byGate?: Array<{ gateId: string; gateName: string; pax: number; count: number }>;
+  byStaff?: Array<{ staffUserId: string; staffName: string; pax: number; count: number }>;
+  manualOverrides?: Array<{
+    id: string;
+    scannedAt: string;
+    guestId: string;
+    guestName: string;
+    functionName?: string;
+    gateName: string;
+    paxAdmitted: number;
+    reason: string;
+    reasonDetails?: string;
+    staffName: string;
+    approverName?: string;
+    approverRole?: string;
+  }>;
 }
 
 export interface ReminderConversionReport {

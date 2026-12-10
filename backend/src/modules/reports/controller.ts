@@ -42,7 +42,7 @@ export async function exportReport(req: Request, res: Response) {
   const { format } = exportQuerySchema.parse(req.query);
   const eventId = await scopedEventId(req);
   const source = await buildExport(type, req.tenant!.organizationId, eventId);
-  const fileName = `bizinvite_${type}_${new Date().toISOString().slice(0, 10)}.${format}`;
+  const fileName = `aamantra_${type}_${new Date().toISOString().slice(0, 10)}.${format}`;
 
   await recordAudit(actorFromRequest(req), { action: "report.exported", resourceType: "settings", details: `Exported ${type} (${format})`, metadata: { eventId } });
   res.status(200);

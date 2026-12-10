@@ -5,12 +5,16 @@ import { toObjectId } from "../../common/utils/model";
 import { searchRegex } from "../../common/utils/text";
 import type { Pagination } from "../../common/validators/common";
 import { recordAudit } from "../audit";
+import { CampaignRecipient } from "../campaigns/model";
 import { Event, EventDoc } from "../events/model";
 import { EventGuest, EventGuestDoc } from "../guests/model";
 import { cancelPendingRemindersForGuests } from "../reminder-rules/service";
 import { EventSession } from "../sessions/model";
-import { GuestRequirement, GuestRequirementDoc, Rsvp, RsvpDoc, RsvpSource } from "./model";
-import type { RequirementsInput } from "./schema";
+import { saveFunctionRsvpSelection } from "./function-rsvp.service";
+import { FunctionRsvp, FunctionRsvpDoc, GuestRequirement, GuestRequirementDoc, Rsvp, RsvpDoc, RsvpSource } from "./model";
+import type { RequirementsInput, UpdateLogisticsInput } from "./schema";
+import { sendSessionToGuest } from "../conversations/messaging.service";
+import { Guest } from "../guests/model";
 
 /** Which requirement fields each rsvpConfig flag enables. */
 const REQUIREMENT_FIELDS: Record<keyof RequirementsInput, keyof NonNullable<EventDoc["rsvpConfig"]>> = {
@@ -49,7 +53,22 @@ function requirementDto(r?: GuestRequirementDoc | null) {
 }
 
 /** Frontend `RSVPRecord`: built from the invitation so guests without a response are included. */
-function toRsvpDto(invitation: EventGuestDoc, rsvp?: RsvpDoc | null, requirement?: GuestRequirementDoc | null) {
+function toRsvpDto(
+  invitation: EventGuestDoc,
+  rsvp?: RsvpDoc | null,
+  requirement?: GuestRequirementDoc | null,
+  fnRsvps: FunctionRsvpDoc[] = [],
+  sessionNames: Map<string, string> = new Map(),
+  deliveryStatus?: string
+) {
+  const invitationDeliveryStatus =
+    invitation.rsvpStatus !== "no_response"
+      ? "responded"
+      : deliveryStatus === "read" || deliveryStatus === "delivered" || deliveryStatus === "sent"
+        ? deliveryStatus
+        : invitation.invitedAt
+          ? "sent"
+          : "not_sent";
   return {
     id: rsvp?.id ?? (invitation.id as string),
     guestId: invitation.id as string,
@@ -57,10 +76,29 @@ function toRsvpDto(invitation: EventGuestDoc, rsvp?: RsvpDoc | null, requirement
     guestMobile: invitation.mobile,
     eventId: String(invitation.eventId),
     status: invitation.rsvpStatus,
+    invitationDeliveryStatus,
     attendingCount: invitation.rsvpStatus === "attending" ? 1 + invitation.confirmedCompanions : 0,
     companionsCount: invitation.rsvpStatus === "attending" ? invitation.confirmedCompanions : 0,
     allowedCompanions: invitation.allowedCompanions,
     attendingSessionIds: (rsvp?.attendingSessionIds ?? []).map(String),
+    functionRsvps: fnRsvps.map((f) => ({
+      sessionId: String(f.sessionId),
+      sessionName: sessionNames.get(String(f.sessionId)) ?? "Function",
+      status: f.status,
+      adultsCount: f.adultsCount ?? 0,
+      childrenCount: f.childrenCount ?? 0,
+      source: f.source,
+      respondedAt: f.respondedAt?.toISOString(),
+      history: (f.history ?? []).map((h) => ({
+        previousStatus: h.previousStatus,
+        newStatus: h.newStatus,
+        adultsCount: h.adultsCount,
+        childrenCount: h.childrenCount,
+        changedAt: h.changedAt?.toISOString(),
+        source: h.source,
+        reason: (h as { reason?: string }).reason ?? undefined,
+      })),
+    })),
     requirements: requirementDto(requirement),
     source: rsvp?.source,
     respondedAt: (rsvp?.respondedAt ?? invitation.rsvpResponseTime)?.toISOString(),
@@ -76,11 +114,26 @@ function toRsvpDto(invitation: EventGuestDoc, rsvp?: RsvpDoc | null, requirement
   };
 }
 
-export async function listRsvps(organizationId: string, filters: { eventId?: string; status?: string; search?: string }, page: Pagination) {
+export async function listRsvps(
+  organizationId: string,
+  filters: { eventId?: string; status?: string; sessionId?: string; search?: string },
+  page: Pagination
+) {
   const query: Record<string, unknown> = { organizationId };
   if (filters.eventId) query.eventId = filters.eventId;
   if (filters.status) query.rsvpStatus = filters.status;
-  if (filters.search) query.$or = [{ name: searchRegex(filters.search) }, { mobile: searchRegex(filters.search.replace(/\s/g, "")) }];
+  if (filters.sessionId) {
+    query.$or = [{ invitedSessionIds: filters.sessionId }, { invitedSessionIds: { $size: 0 } }];
+  }
+  if (filters.search) {
+    const searchOr = [{ name: searchRegex(filters.search) }, { mobile: searchRegex(filters.search.replace(/\s/g, "")) }];
+    if (query.$or) {
+      query.$and = [{ $or: query.$or }, { $or: searchOr }];
+      delete query.$or;
+    } else {
+      query.$or = searchOr;
+    }
+  }
 
   const [invitations, total] = await Promise.all([
     EventGuest.find(query)
@@ -90,13 +143,34 @@ export async function listRsvps(organizationId: string, filters: { eventId?: str
     EventGuest.countDocuments(query),
   ]);
   const ids = invitations.map((i) => i._id);
-  const [rsvps, requirements] = await Promise.all([
+  const [rsvps, requirements, fnRsvps, sessions, recipients] = await Promise.all([
     Rsvp.find({ organizationId, eventGuestId: { $in: ids } }),
     GuestRequirement.find({ organizationId, eventGuestId: { $in: ids } }),
+    FunctionRsvp.find({ organizationId, eventGuestId: { $in: ids } }),
+    filters.eventId ? EventSession.find({ organizationId, eventId: filters.eventId }).select("name") : Promise.resolve([]),
+    CampaignRecipient.find({ organizationId, eventGuestId: { $in: ids } }).sort({ createdAt: -1 }).select("eventGuestId status"),
   ]);
   const rsvpBy = new Map(rsvps.map((r) => [String(r.eventGuestId), r]));
   const reqBy = new Map(requirements.map((r) => [String(r.eventGuestId), r]));
-  return { items: invitations.map((i) => toRsvpDto(i, rsvpBy.get(i.id), reqBy.get(i.id))), total };
+  const fnBy = new Map<string, FunctionRsvpDoc[]>();
+  for (const f of fnRsvps) {
+    const k = String(f.eventGuestId);
+    const list = fnBy.get(k) ?? [];
+    list.push(f);
+    fnBy.set(k, list);
+  }
+  const sessionNames = new Map(sessions.map((s) => [s.id as string, s.name]));
+  const deliveryBy = new Map<string, string>();
+  for (const rec of recipients) {
+    const k = String(rec.eventGuestId);
+    if (!deliveryBy.has(k)) deliveryBy.set(k, rec.status);
+  }
+  return {
+    items: invitations.map((i) =>
+      toRsvpDto(i, rsvpBy.get(i.id), reqBy.get(i.id), fnBy.get(i.id) ?? [], sessionNames, deliveryBy.get(i.id))
+    ),
+    total,
+  };
 }
 
 export async function getRsvpSummary(organizationId: string, eventId?: string) {
@@ -187,6 +261,7 @@ export interface SetRsvpInput {
   status: RSVPStatus;
   count?: number;
   attendingSessionIds?: string[];
+  functions?: Array<{ sessionId: string; status: "attending" | "declined" | "maybe"; adultsCount: number; childrenCount: number }>;
   requirements?: RequirementsInput;
   source: RsvpSource;
   reason?: string;
@@ -203,6 +278,38 @@ export async function setRsvp(actor: ActorContext, eventGuestId: string, input: 
   const event = await Event.findOne({ _id: invitation.eventId, organizationId: actor.organizationId });
   if (!event) throw Errors.notFound("Event");
   if (event.status === "cancelled") throw Errors.conflict("This event has been cancelled");
+
+  if (input.functions?.length) {
+    const assignedSessions = await EventSession.find({
+      organizationId: actor.organizationId,
+      eventId: event._id,
+      status: { $ne: "cancelled" },
+      ...(invitation.invitedSessionIds?.length ? { _id: { $in: invitation.invitedSessionIds } } : {}),
+    }).sort({ startTime: 1 });
+    await saveFunctionRsvpSelection({
+      organizationId: actor.organizationId,
+      event,
+      invitation,
+      assignedSessions,
+      functions: input.functions,
+      source: input.source,
+      changedBy: actor.userName ?? actor.userId ?? "Staff",
+      actor,
+      reason: input.reason,
+    });
+    const [updatedInv, updatedRsvp, updatedReq, updatedFns, allSessions] = await Promise.all([
+      EventGuest.findOne({ _id: invitation._id, organizationId: actor.organizationId }),
+      Rsvp.findOne({ organizationId: actor.organizationId, eventGuestId: invitation._id }),
+      GuestRequirement.findOne({ organizationId: actor.organizationId, eventGuestId: invitation._id }),
+      FunctionRsvp.find({ organizationId: actor.organizationId, eventGuestId: invitation._id }),
+      EventSession.find({ organizationId: actor.organizationId, eventId: event._id }).select("name"),
+    ]);
+    const sessionNames = new Map(allSessions.map((s) => [s.id as string, s.name]));
+    return {
+      record: toRsvpDto(updatedInv ?? invitation, updatedRsvp, updatedReq, updatedFns, sessionNames),
+      ignoredRequirements: [] as string[],
+    };
+  }
 
   let companions = invitation.confirmedCompanions;
   if (input.status === "attending") {
@@ -284,7 +391,15 @@ export async function setRsvp(actor: ActorContext, eventGuestId: string, input: 
     requirement = await GuestRequirement.findOne({ organizationId: actor.organizationId, eventGuestId: invitation._id });
   }
 
-  if (responded) await cancelPendingRemindersForGuests(actor.organizationId, [invitation.id], "rsvp_received");
+  if (responded) {
+    await cancelPendingRemindersForGuests(actor.organizationId, [invitation.id], "rsvp_received");
+    if (input.source === "whatsapp_quick_reply" || input.source === "guest_portal") {
+      await CampaignRecipient.updateMany(
+        { organizationId: actor.organizationId, eventGuestId: invitation._id, status: { $in: ["sent", "delivered"] } },
+        { $set: { status: "read", readAt: now } }
+      );
+    }
+  }
 
   await recordAudit(actor, {
     action: input.source === "manual_staff_entry" || input.source === "phone_call" ? "rsvp.manual_update" : "rsvp.guest_response",
@@ -295,4 +410,140 @@ export async function setRsvp(actor: ActorContext, eventGuestId: string, input: 
   });
 
   return { record: toRsvpDto(invitation, rsvp, requirement), ignoredRequirements: ignored };
+}
+
+/** Function-wise RSVP breakdown (invited, attending, declined, maybe, pending, pax counts). */
+export async function getFunctionRsvpSummary(organizationId: string, eventId: string) {
+  const [sessions, invitations, functionRsvps] = await Promise.all([
+    EventSession.find({ organizationId, eventId }).sort({ startTime: 1 }),
+    EventGuest.find({ organizationId, eventId, rsvpStatus: { $ne: "cancelled" } }).select("_id invitedSessionIds"),
+    FunctionRsvp.find({ organizationId, eventId }),
+  ]);
+
+  const bySession = new Map<string, typeof functionRsvps>();
+  for (const fr of functionRsvps) {
+    const sid = String(fr.sessionId);
+    const list = bySession.get(sid) ?? [];
+    list.push(fr);
+    bySession.set(sid, list);
+  }
+
+  return sessions.map((s) => {
+    const sid = s.id as string;
+    const invitedCount = invitations.filter(
+      (inv) => !inv.invitedSessionIds?.length || inv.invitedSessionIds.some((id) => String(id) === sid)
+    ).length;
+    const rows = bySession.get(sid) ?? [];
+    const attending = rows.filter((r) => r.status === "attending");
+    const declined = rows.filter((r) => r.status === "declined");
+    const maybe = rows.filter((r) => r.status === "maybe");
+    const confirmedToday = rows.filter((r) => r.dailyAttendanceStatus === "attending").length;
+    const adultsCount = attending.reduce((sum, r) => sum + (r.adultsCount ?? 1), 0);
+    const childrenCount = attending.reduce((sum, r) => sum + (r.childrenCount ?? 0), 0);
+
+    return {
+      sessionId: sid,
+      name: s.name,
+      startTime: s.startTime.toISOString(),
+      status: s.status ?? "scheduled",
+      invitedCount,
+      attendingCount: attending.length,
+      declinedCount: declined.length,
+      maybeCount: maybe.length,
+      pendingCount: Math.max(0, invitedCount - attending.length - declined.length - maybe.length),
+      adultsCount,
+      childrenCount,
+      confirmedTodayCount: confirmedToday,
+    };
+  });
+}
+
+/** Organizer rooming & transport list for an event. */
+export async function listLogistics(organizationId: string, eventId: string) {
+  const [requirements, invitations] = await Promise.all([
+    GuestRequirement.find({
+      organizationId,
+      eventId,
+      $or: [{ needsAccommodation: true }, { needsTransport: true }],
+    }),
+    EventGuest.find({ organizationId, eventId, rsvpStatus: { $ne: "cancelled" } }).select("_id name mobile category isVip"),
+  ]);
+
+  const invMap = new Map(invitations.map((i) => [i.id as string, i]));
+  return requirements
+    .map((r) => {
+      const inv = invMap.get(String(r.eventGuestId));
+      if (!inv) return null;
+      return {
+        eventGuestId: String(r.eventGuestId),
+        guestName: inv.name,
+        guestMobile: inv.mobile,
+        category: inv.category,
+        isVip: inv.isVip,
+        adultsCount: r.adultsCount ?? 1,
+        childrenCount: r.childrenCount ?? 0,
+        needsAccommodation: Boolean(r.needsAccommodation),
+        accommodationStatus: r.accommodationStatus ?? "none",
+        accommodationCheckIn: r.accommodationCheckIn?.toISOString(),
+        accommodationCheckOut: r.accommodationCheckOut?.toISOString(),
+        assignedHotel: r.assignedHotel ?? undefined,
+        assignedRoom: r.assignedRoom ?? undefined,
+        needsTransport: Boolean(r.needsTransport),
+        transportStatus: r.transportStatus ?? "none",
+        pickupLocation: r.pickupLocation ?? undefined,
+        pickupTime: r.pickupTime?.toISOString(),
+        assignedVehicle: r.assignedVehicle ?? undefined,
+        assignedDriver: r.assignedDriver ?? undefined,
+      };
+    })
+    .filter(Boolean);
+}
+
+/** Organizer updates accommodation/transport status (requested -> assigned -> confirmed) and optionally notifies guest. */
+export async function updateGuestLogistics(actor: ActorContext, eventGuestId: string, input: UpdateLogisticsInput) {
+  const invitation = await EventGuest.findOne({ _id: eventGuestId, organizationId: actor.organizationId });
+  if (!invitation) throw Errors.notFound("Guest");
+
+  const { notifyGuest, ...fields } = input;
+  const reqDoc = await GuestRequirement.findOneAndUpdate(
+    { organizationId: actor.organizationId, eventGuestId: invitation._id },
+    {
+      $set: { ...fields, eventId: invitation.eventId },
+      $setOnInsert: { organizationId: actor.organizationId, eventGuestId: invitation._id },
+    },
+    { upsert: true, new: true }
+  );
+
+  await recordAudit(actor, {
+    action: "rsvp.logistics_updated",
+    resourceType: "rsvp",
+    resourceId: invitation.id,
+    details: `Updated logistics for ${invitation.name}`,
+    metadata: fields,
+  });
+
+  if (notifyGuest && (input.accommodationStatus === "confirmed" || input.transportStatus === "confirmed")) {
+    const contact = await Guest.findOne({ _id: invitation.guestId, organizationId: actor.organizationId });
+    if (contact && !contact.optedOut && !contact.communicationSuppressed) {
+      const parts: string[] = [`Namaste ${invitation.name}, your event arrangements have been confirmed:`];
+      if (reqDoc.accommodationStatus === "confirmed" && reqDoc.assignedHotel) {
+        parts.push(`Accommodation: ${reqDoc.assignedHotel}${reqDoc.assignedRoom ? ` (Room ${reqDoc.assignedRoom})` : ""}`);
+      }
+      if (reqDoc.transportStatus === "confirmed" && reqDoc.assignedVehicle) {
+        parts.push(`Transport: ${reqDoc.assignedVehicle}${reqDoc.assignedDriver ? ` (${reqDoc.assignedDriver})` : ""}`);
+      }
+      await sendSessionToGuest({
+        organizationId: actor.organizationId,
+        mobile: contact.mobile,
+        guestName: contact.name,
+        guestId: contact._id,
+        eventGuestId: invitation._id,
+        eventId: invitation.eventId,
+        purpose: "reply",
+        text: parts.join("\n"),
+      }).catch(() => undefined);
+    }
+  }
+
+  return reqDoc.toJSON();
 }

@@ -48,7 +48,7 @@ function FieldSelect({ value, onChange, fields, label }: { value: string; onChan
 }
 
 /**
- * Binds a Meta template's placeholders to BizInvite fields: body placeholders, a TEXT header
+ * Binds a Meta template's placeholders to Aamantra fields: body placeholders, a TEXT header
  * placeholder, dynamic URL buttons, quick-reply actions and a default header media link.
  */
 export function TemplateMappingModal({
