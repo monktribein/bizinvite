@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Wallet, ArrowDownRight, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
+import { Wallet, ArrowDownRight, ArrowUpRight, ArrowLeft } from "lucide-react";
 import { billingPackageApi } from "@/lib/api/billing";
 
 export default function CreditWalletPage() {
@@ -39,11 +40,19 @@ export default function CreditWalletPage() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
-      <div className="flex items-center gap-3">
-        <Wallet className="w-6 h-6 text-indigo-600" />
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">WhatsApp Credit Wallet</h1>
-          <p className="text-sm text-slate-600">Auditable credit balance, reservations, and ledger history.</p>
+      <div className="space-y-1">
+        <Link
+          href="/dashboard/billing"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Back to Billing
+        </Link>
+        <div className="flex items-center gap-3">
+          <Wallet className="w-6 h-6 text-indigo-600" />
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">WhatsApp Credit Wallet</h1>
+            <p className="text-sm text-slate-600">Auditable credit balance, reservations, and ledger history.</p>
+          </div>
         </div>
       </div>
 

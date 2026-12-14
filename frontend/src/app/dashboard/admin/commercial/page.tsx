@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BarChart3, Download, ShieldAlert } from "lucide-react";
+import Link from "next/link";
+import { BarChart3, Download, ShieldAlert, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth/context";
 import { apiClient } from "@/lib/api/client";
 import { formatPaiseToInr } from "@/types/billing";
@@ -33,7 +34,7 @@ export default function AdminCommercialDashboardPage() {
       return;
     }
     apiClient
-      .get<CommercialReport>("/billing/admin/commercial-reports")
+      .get<CommercialReport>("/api/v1/billing/admin/commercial-reports")
       .then((res) => {
         if (res.data) setReport(res.data);
       })
@@ -53,19 +54,35 @@ export default function AdminCommercialDashboardPage() {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <BarChart3 className="w-6 h-6 text-indigo-600" />
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Commercial Dashboard</h1>
-            <p className="text-sm text-slate-600">Revenue, subscriptions, WhatsApp credits, and service requests.</p>
+        <div className="space-y-1">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+          </Link>
+          <div className="flex items-center gap-3">
+            <BarChart3 className="w-6 h-6 text-indigo-600" />
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Commercial Dashboard</h1>
+              <p className="text-sm text-slate-600">Revenue, subscriptions, WhatsApp credits, and service requests.</p>
+            </div>
           </div>
         </div>
-        <a
-          href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}/api/v1/billing/admin/commercial-reports/export`}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <Download className="w-4 h-4" /> Export CSV
-        </a>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/admin/packages"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Packages
+          </Link>
+          <a
+            href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"}/api/v1/billing/admin/commercial-reports/export`}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="w-4 h-4" /> Export CSV
+          </a>
+        </div>
       </div>
 
       {loading || !report ? (

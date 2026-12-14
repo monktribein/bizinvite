@@ -40,6 +40,7 @@ export default function RSVPPage() {
   const [functionFilter, setFunctionFilter] = useState<string>("all");
   const [historyRecord, setHistoryRecord] = useState<RSVPRecord | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Manual Correction Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -76,29 +77,35 @@ export default function RSVPPage() {
     setNeedsTransport(!!record.requirements?.needsTransport);
     setSpecialRequests(record.requirements?.specialRequests || "");
     setOverrideReason("");
+    setSaveError(null);
     setIsEditModalOpen(true);
   };
 
   const handleSaveCorrection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRecord) return;
+    setSaveError(null);
 
-    await updateRSVP({
-      guestId: editingRecord.guestId,
-      status: selectedStatus,
-      count: selectedStatus === "declined" ? 0 : attendingPaxCount,
-      reason: overrideReason.trim() || undefined,
-      requirements: {
-        dietaryPreference,
-        dietaryNotes,
-        needsAccommodation,
-        accommodationNotes,
-        needsTransport,
-        specialRequests,
-      },
-    });
+    try {
+      await updateRSVP({
+        guestId: editingRecord.guestId,
+        status: selectedStatus,
+        count: selectedStatus === "declined" ? 0 : attendingPaxCount,
+        reason: overrideReason.trim() || undefined,
+        requirements: {
+          dietaryPreference,
+          dietaryNotes,
+          needsAccommodation,
+          accommodationNotes,
+          needsTransport,
+          specialRequests,
+        },
+      });
 
-    setIsEditModalOpen(false);
+      setIsEditModalOpen(false);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to update RSVP");
+    }
   };
 
   return (
@@ -445,6 +452,11 @@ export default function RSVPPage() {
         maxWidth="lg"
       >
         <form onSubmit={handleSaveCorrection} className="space-y-4">
+          {saveError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {saveError}
+            </div>
+          )}
           <div className="rounded-lg bg-amber-50 p-3 border border-amber-200 text-xs text-amber-800">
             Note: Updating status to Attending or Declined will automatically suppress upcoming reminder workflows for this guest.
           </div>

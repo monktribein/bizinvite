@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ShieldAlert, Plus, CheckCircle2, Layers, Sliders, Package as PackageIcon } from "lucide-react";
+import Link from "next/link";
+import { ShieldAlert, Plus, CheckCircle2, Layers, Sliders, Package as PackageIcon, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth/context";
 import { billingPackageApi } from "@/lib/api/billing";
 import {
@@ -152,18 +153,32 @@ export default function AdminPackagesPage() {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+          </Link>
           <h1 className="text-2xl font-bold text-slate-900">Package &amp; Feature Master</h1>
           <p className="text-sm text-slate-600">
             Configure commercial categories, dynamic package versions (stored in paise), and feature availability.
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-        >
-          <Plus className="w-4 h-4" /> New Package
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/admin/commercial"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Commercial Dashboard
+          </Link>
+          <button
+            onClick={() => setShowCreate((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus className="w-4 h-4" /> New Package
+          </button>
+        </div>
       </div>
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -174,67 +189,96 @@ export default function AdminPackagesPage() {
       )}
 
       {showCreate && (
-        <form onSubmit={handleCreatePackage} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-xs">
+        <form onSubmit={handleCreatePackage} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 shadow-xs text-slate-900">
           <h2 className="text-base font-semibold text-slate-900">Create Draft Package</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              value={form.categoryCode}
-              onChange={(e) => setForm({ ...form, categoryCode: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              {categories.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code} — {c.name}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              placeholder="Code (e.g. WED-07)"
-              value={form.code}
-              onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              required
-              placeholder="Package Name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              required
-              type="number"
-              min="0"
-              placeholder="Selling Price (₹)"
-              value={form.priceInr}
-              onChange={(e) => setForm({ ...form, priceInr: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              required
-              type="number"
-              min="1"
-              placeholder="Guest Contacts"
-              value={form.maxGuestContacts}
-              onChange={(e) => setForm({ ...form, maxGuestContacts: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              required
-              type="number"
-              min="0"
-              placeholder="WhatsApp Credits"
-              value={form.includedWhatsAppCredits}
-              onChange={(e) => setForm({ ...form, includedWhatsAppCredits: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Package Category</span>
+              <select
+                value={form.categoryCode}
+                onChange={(e) => setForm({ ...form, categoryCode: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                {(categories.length > 0
+                  ? categories
+                  : [
+                      { code: "WED", name: "Aamantra Wedding™" },
+                      { code: "PTY", name: "Aamantra Celebration™" },
+                      { code: "FAM", name: "Aamantra Family™" },
+                      { code: "PRO", name: "Aamantra Pro™" },
+                      { code: "COR", name: "Aamantra Corporate™" },
+                      { code: "SPR", name: "Aamantra Spiritual™" },
+                      { code: "CON", name: "Aamantra Concierge™" },
+                    ]
+                ).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Package Code</span>
+              <input
+                required
+                placeholder="e.g. WED-07"
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Package Name</span>
+              <input
+                required
+                placeholder="e.g. Wedding Gold"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Selling Price (₹ INR, excl. GST)</span>
+              <input
+                required
+                type="number"
+                min="0"
+                placeholder="e.g. 999"
+                value={form.priceInr}
+                onChange={(e) => setForm({ ...form, priceInr: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Max Guest Contacts</span>
+              <input
+                required
+                type="number"
+                min="1"
+                placeholder="e.g. 100"
+                value={form.maxGuestContacts}
+                onChange={(e) => setForm({ ...form, maxGuestContacts: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-slate-700">Included WhatsApp Credits</span>
+              <input
+                required
+                type="number"
+                min="0"
+                placeholder="e.g. 200"
+                value={form.includedWhatsAppCredits}
+                onChange={(e) => setForm({ ...form, includedWhatsAppCredits: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+              />
+            </label>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border px-4 py-2 text-sm">
+            <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
               Cancel
             </button>
-            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">
+            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
               Save Draft
             </button>
           </div>

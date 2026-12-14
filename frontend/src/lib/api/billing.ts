@@ -10,16 +10,16 @@ import type {
 
 export const billingPackageApi = {
   // Public
-  listPublicCategories: () => apiClient.get<PackageCategory[]>("/public/packages/categories"),
+  listPublicCategories: () => apiClient.get<PackageCategory[]>("/api/v1/public/packages/categories"),
   listPublicPackages: (category?: string) =>
-    apiClient.get<PublicPackage[]>(`/public/packages${category ? `?category=${encodeURIComponent(category)}` : ""}`),
+    apiClient.get<PublicPackage[]>(`/api/v1/public/packages${category ? `?category=${encodeURIComponent(category)}` : ""}`),
   publicSignup: (payload: {
     organizationName: string;
     ownerName: string;
     email: string;
     password: string;
     planId?: string;
-  }) => apiClient.post<{ user: unknown; organization: unknown; accessToken?: string }>("/public/signup", payload),
+  }) => apiClient.post<{ user: unknown; organization: unknown; accessToken?: string }>("/api/v1/public/signup", payload),
 
   // Customer Entitlements
   getEntitlements: (eventId?: string) =>
@@ -41,7 +41,7 @@ export const billingPackageApi = {
         confirmedIndividuals: number;
         actualAttendees: number;
       };
-    }>(`/billing/entitlements${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`),
+    }>(`/api/v1/billing/entitlements${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`),
 
   // Wallet & Credit Estimation
   getWallet: () =>
@@ -53,7 +53,7 @@ export const billingPackageApi = {
       reservedCredits: number;
       consumedCredits: number;
       availableBalance: number;
-    }>("/billing/wallet"),
+    }>("/api/v1/billing/wallet"),
   getWalletTransactions: () =>
     apiClient.get<
       Array<{
@@ -66,7 +66,7 @@ export const billingPackageApi = {
         reason?: string;
         createdAt: string;
       }>
-    >("/billing/wallet/transactions"),
+    >("/api/v1/billing/wallet/transactions"),
   estimateCampaignCredits: (payload: {
     recipientCount: number;
     messageCategory?: "marketing" | "utility" | "authentication" | "other";
@@ -79,25 +79,25 @@ export const billingPackageApi = {
       remainingBalanceAfter: number;
       shortfallCredits: number;
       canLaunch: boolean;
-    }>("/billing/campaigns/estimate", payload),
+    }>("/api/v1/billing/campaigns/estimate", payload),
 
   // Orders & Add-ons
   listAddOns: () =>
     apiClient.get<
       Array<{ id: string; code: string; name: string; addOnType: string; quantityGranted: number; pricePaise: number }>
-    >("/billing/add-ons"),
+    >("/api/v1/billing/add-ons"),
   listOrders: () =>
     apiClient.get<
       Array<{ id: string; orderNumber: string; orderType: string; status: string; totalPaise: number; createdAt: string }>
-    >("/billing/orders"),
+    >("/api/v1/billing/orders"),
   createOrder: (payload: { packageId?: string; addOnId?: string; quantity?: number; termsAccepted: boolean }) =>
-    apiClient.post("/billing/orders", payload),
+    apiClient.post("/api/v1/billing/orders", payload),
 
   // Super Admin
-  listAdminCategories: () => apiClient.get<PackageCategory[]>("/billing/admin/categories"),
+  listAdminCategories: () => apiClient.get<PackageCategory[]>("/api/v1/billing/admin/categories"),
   updateCategoryStatus: (code: string, status: CategoryStatus) =>
-    apiClient.patch<PackageCategory>(`/billing/admin/categories/${encodeURIComponent(code)}`, { status }),
-  listAdminPackages: () => apiClient.get<AdminPackage[]>("/billing/admin/packages"),
+    apiClient.patch<PackageCategory>(`/api/v1/billing/admin/categories/${encodeURIComponent(code)}`, { status }),
+  listAdminPackages: () => apiClient.get<AdminPackage[]>("/api/v1/billing/admin/packages"),
   createAdminPackage: (payload: {
     categoryCode: string;
     code: string;
@@ -116,14 +116,14 @@ export const billingPackageApi = {
       includedWhatsAppCredits: number;
       maxOrganizerLogins: number;
     };
-  }) => apiClient.post("/billing/admin/packages", payload),
+  }) => apiClient.post("/api/v1/billing/admin/packages", payload),
   updateAdminPackage: (id: string, payload: Partial<AdminPackage>) =>
-    apiClient.patch(`/billing/admin/packages/${id}`, payload),
+    apiClient.patch(`/api/v1/billing/admin/packages/${id}`, payload),
   createVersion: (packageId: string, payload: { sellingPricePaise: number; standardPricePaise: number }) =>
-    apiClient.post(`/billing/admin/packages/${packageId}/versions`, payload),
+    apiClient.post(`/api/v1/billing/admin/packages/${packageId}/versions`, payload),
   publishVersion: (versionId: string) =>
-    apiClient.post(`/billing/admin/package-versions/${versionId}/publish`, {}),
-  listFeatureMaster: () => apiClient.get<FeatureMasterItem[]>("/billing/admin/features"),
+    apiClient.post(`/api/v1/billing/admin/package-versions/${versionId}/publish`, {}),
+  listFeatureMaster: () => apiClient.get<FeatureMasterItem[]>("/api/v1/billing/admin/features"),
   updateFeatureStatus: (key: string, developmentStatus: FeatureDevStatus) =>
-    apiClient.patch<FeatureMasterItem>(`/billing/admin/features/${encodeURIComponent(key)}`, { developmentStatus }),
+    apiClient.patch<FeatureMasterItem>(`/api/v1/billing/admin/features/${encodeURIComponent(key)}`, { developmentStatus }),
 };
