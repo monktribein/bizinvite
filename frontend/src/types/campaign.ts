@@ -96,6 +96,7 @@ export interface AudiencePreview {
   suppressed: Partial<Record<"opted_out" | "suppressed" | "invalid_mobile" | "contact_missing", number>>;
   /** Selected guests that the other filters exclude (e.g. cancelled invitations). */
   selectedNotMatched: number;
+  alreadyInvitedSkipped?: number;
 }
 
 export interface CampaignMetrics {
@@ -172,6 +173,8 @@ export interface CampaignTargetSegment {
 export type CreateCampaignInput = Partial<Omit<Campaign, "media">> & {
   mediaId?: string;
   useBuiltInCard?: boolean;
+  isResend?: boolean;
+  resendReason?: string;
   /** Only save the campaign; it is sent later with "Send now". */
   draft?: boolean;
 };
