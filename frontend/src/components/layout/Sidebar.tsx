@@ -16,7 +16,7 @@ interface SidebarProps {
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
 
   return (
     <>
@@ -62,6 +62,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             Platform Menu
           </div>
           {NAVIGATION_ITEMS.map((item) => {
+            if (item.platformAdminOnly && user?.role !== "PLATFORM_SUPER_ADMIN") {
+              return null;
+            }
             if (item.requiredPermission && !can(item.requiredPermission)) {
               return null;
             }

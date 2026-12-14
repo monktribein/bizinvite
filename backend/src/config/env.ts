@@ -74,6 +74,14 @@ const envSchema = z
     /** Approved Meta AUTHENTICATION template name for gate check-in OTP fallback. Optional. */
     CHECKIN_OTP_TEMPLATE_NAME: optionalString,
 
+    /** Razorpay payment gateway credentials. Optional in dev/test. */
+    RAZORPAY_KEY_ID: optionalString,
+    RAZORPAY_KEY_SECRET: optionalString,
+    RAZORPAY_WEBHOOK_SECRET: optionalString,
+
+    /** ElevenLabs API key for voice-clone intro generation. Optional in dev/test. */
+    ELEVENLABS_API_KEY: optionalString,
+
     /**
      * Comma-separated DNS resolvers for Node (e.g. "8.8.8.8,1.1.1.1"). Optional; only needed where Node's
      * resolver cannot resolve the mongodb+srv SRV record (querySrv ECONNREFUSED on some Windows machines).

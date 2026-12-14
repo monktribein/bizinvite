@@ -1,4 +1,5 @@
 import { Errors } from "../../common/errors/app-error";
+import { assertOrganizerCapacity } from "../billing/entitlements.service";
 import { OrganizationRole, Role, ROLE_RANK } from "../../common/constants/roles";
 import type { ActorContext } from "../../common/utils/context";
 import { randomToken, sha256 } from "../../common/utils/crypto";
@@ -47,6 +48,7 @@ function assertCanAssign(actorRole: string | undefined, targetRole: string): voi
  * so the one-time invitation token is returned to the inviter to share.
  */
 export async function inviteUser(actor: ActorContext, input: { name: string; email: string; role: string; password?: string }) {
+  await assertOrganizerCapacity(actor.organizationId);
   assertCanAssign(actor.userRole, input.role);
 
   let user = await userRepository.findByEmail(input.email);

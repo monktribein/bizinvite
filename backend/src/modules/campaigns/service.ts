@@ -814,13 +814,6 @@ export async function dispatchCampaign(
   try {
     await ensureWhatsAppMedia(campaign, await phoneNumberIdFor(data.organizationId));
   } catch (err) {
-    if (isDuplicateKeyError(err)) {
-      await CampaignRecipient.updateOne(
-        { _id: recipient._id, organizationId: data.organizationId },
-        { $set: { status: "suppressed", suppressionReason: "already_invited" } }
-      );
-      return { skipped: "already_invited" };
-    }
     if (err instanceof WhatsAppSendError && err.accountLevel) {
       await pauseForAccountProblem(data.organizationId, campaign.id, err);
       return { skipped: "whatsapp_account_error" };
@@ -1086,13 +1079,6 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
       await Pass.updateOne({ _id: pass._id, organizationId: data.organizationId }, { $set: { deliveryStatus: "sent", lastSentAt: message.sentAt ?? new Date() } });
     }
   } catch (err) {
-    if (isDuplicateKeyError(err)) {
-      await CampaignRecipient.updateOne(
-        { _id: recipient._id, organizationId: data.organizationId },
-        { $set: { status: "suppressed", suppressionReason: "already_invited" } }
-      );
-      return { skipped: "already_invited" };
-    }
     if (err instanceof WhatsAppSendError && err.accountLevel) {
       // Not this guest's fault: keep them pending (unclaimed, no attempt counted) and stop the campaign.
       await CampaignRecipient.updateOne({ _id: recipient._id, organizationId: data.organizationId }, { $unset: { claimedAt: 1 } });

@@ -11,6 +11,8 @@ import { hashPassword, passwordSchema } from "../auth/password";
 import { login } from "../auth/service";
 import { Plan, Subscription } from "../billing/model";
 import { ensureDemoPlan, listPlans } from "../billing/service";
+import * as packageService from "../billing/package.service";
+import { parseId } from "../../common/validators/common";
 import { Organization, toOrganizationDto } from "../organizations/model";
 import { Membership, User } from "../users/model";
 
@@ -73,6 +75,25 @@ publicRouter.get("/plans", async (_req, res) => {
   await ensureDemoPlan();
   const plans = await listPlans(false);
   sendSuccess(_req, res, plans);
+});
+
+publicRouter.get("/packages/categories", async (req, res) => {
+  sendSuccess(req, res, await packageService.listPublicCategories());
+});
+
+publicRouter.get("/packages/compare", async (req, res) => {
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  sendSuccess(req, res, await packageService.comparePublicPackages(category));
+});
+
+publicRouter.get("/packages", async (req, res) => {
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  sendSuccess(req, res, await packageService.listPublicPackages(category));
+});
+
+publicRouter.get("/packages/:id", async (req, res) => {
+  const id = parseId(req.params.id, "Package");
+  sendSuccess(req, res, await packageService.getPublicPackageById(id));
 });
 
 publicRouter.post("/signup", authRateLimit, async (req, res) => {

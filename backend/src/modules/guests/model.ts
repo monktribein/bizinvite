@@ -71,6 +71,8 @@ const eventGuestSchema = new Schema(
     lastInvitedAt: { type: Date },
     invitationSentCount: { type: Number, default: 0, min: 0 },
     rsvpStatus: { type: String, enum: RSVP_STATUSES, default: "no_response" },
+    hasBeenContacted: { type: Boolean, default: false },
+    firstContactedAt: { type: Date },
     rsvpResponseTime: { type: Date },
 
     reminderStatus: { type: String, enum: REMINDER_STATUSES, default: "none" },

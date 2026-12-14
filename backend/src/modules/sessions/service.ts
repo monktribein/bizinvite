@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { Errors } from "../../common/errors/app-error";
+import { assertFunctionCapacity } from "../billing/entitlements.service";
 import type { ActorContext } from "../../common/utils/context";
 import { recordAudit } from "../audit";
 import { Event } from "../events/model";
@@ -22,6 +23,7 @@ export async function listSessions(organizationId: string, eventId: string) {
 }
 
 export async function createSession(actor: ActorContext, input: z.infer<typeof createSessionSchema>) {
+  await assertFunctionCapacity(actor.organizationId, input.eventId);
   await assertEvent(actor.organizationId, input.eventId);
   const session = await EventSession.create({ ...input, organizationId: actor.organizationId });
   await recordAudit(actor, {

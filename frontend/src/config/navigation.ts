@@ -9,6 +9,7 @@ import {
   ScanLine,
   BarChart3,
   Settings,
+  Package,
 } from "lucide-react";
 import { Permission } from "@/types/auth";
 
@@ -18,6 +19,7 @@ export interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
   requiredPermission?: Permission;
+  platformAdminOnly?: boolean;
 }
 
 export const NAVIGATION_ITEMS: NavItem[] = [
@@ -80,5 +82,11 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     href: "/dashboard/settings",
     icon: Settings,
     requiredPermission: "settings:manage",
+  },
+  {
+    title: "Packages (Admin)",
+    href: "/dashboard/admin/packages",
+    icon: Package,
+    platformAdminOnly: true,
   },
 ];
