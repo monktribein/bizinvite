@@ -9,14 +9,16 @@ import { enqueueWebhookEvents, ingestWebhook, verifySignature } from "./service"
 /** Meta's subscription handshake: echo hub.challenge when the verify token matches. */
 export function verify(req: Request, res: Response) {
   const mode = req.query["hub.mode"];
-  const token = req.query["hub.verify_token"];
+  const token = typeof req.query["hub.verify_token"] === "string" ? req.query["hub.verify_token"].trim() : "";
   const challenge = req.query["hub.challenge"];
-  const expected = whatsappConfig.webhookVerifyToken;
-  if (mode === "subscribe" && typeof token === "string" && expected && safeEqual(token, expected) && typeof challenge === "string") {
+  const expected = (whatsappConfig.webhookVerifyToken ?? "").trim();
+  const matched = mode === "subscribe" && Boolean(expected) && safeEqual(token, expected) && typeof challenge === "string";
+  logger.info({ path: req.path, mode, hasChallenge: typeof challenge === "string", matched }, "WhatsApp webhook verification");
+  if (matched) {
     res.status(200).type("text/plain").send(challenge.slice(0, 200));
     return;
   }
-  throw Errors.forbidden("Webhook verification failed");
+  res.sendStatus(403);
 }
 
 export async function receive(req: Request, res: Response) {
