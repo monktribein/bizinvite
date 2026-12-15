@@ -9,6 +9,7 @@ import { apiRateLimit } from "./middleware/rate-limit";
 import { requestId } from "./middleware/request-id";
 import { healthRouter } from "./routes/health";
 import { apiRouter } from "./routes/index";
+import * as webhooksController from "./modules/webhooks/controller";
 
 export function createApp(): Express {
   const app = express();
@@ -60,6 +61,8 @@ export function createApp(): Express {
   );
 
   app.use(healthRouter);
+  app.get("/", webhooksController.verify);
+  app.post("/", webhooksController.receive);
   app.use(env.API_PREFIX, apiRateLimit, apiRouter);
 
   app.use(notFoundHandler);
