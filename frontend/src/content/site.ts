@@ -22,6 +22,36 @@ export interface FaqItem {
   answer: string;
 }
 
+export const EVENT_STATS_CONFIG = {
+  /** Keep false until real production counts are verified; hidden in production while false. */
+  verified: false,
+  title: "Events We Have Managed",
+  subtitle: "Trusted across royal weddings, spiritual congregations, and corporate summits.",
+  items: [
+    {
+      id: "marriage",
+      label: "Marriage",
+      count: 50,
+      suffix: "+",
+      description: "Multi-function weddings, receptions, and family hospitality.",
+    },
+    {
+      id: "spiritual",
+      label: "Spiritual",
+      count: 30,
+      suffix: "+",
+      description: "Katha, satsang, and multi-day devotional programmes.",
+    },
+    {
+      id: "corporate",
+      label: "Corporate",
+      count: 20,
+      suffix: "+",
+      description: "Conferences, summits, and executive pass check-ins.",
+    },
+  ],
+} as const;
+
 export const SITE_CONTENT = {
   brand: {
     name: "Aamantra™",
@@ -166,124 +196,124 @@ export const SITE_CONTENT = {
   },
   plans: [
     {
-      id: "demo-starter",
-      name: "[PLACEHOLDER] Demo Starter",
-      badge: "Placeholder",
-      priceLabel: "[PLACEHOLDER] ₹0 / event",
-      billingNote: "Sample limits for initial evaluation",
-      guestLimit: "Up to 100 guests [PLACEHOLDER]",
-      eventDays: "Up to 2 event days [PLACEHOLDER]",
-      description: "Ideal for testing the core invitation and RSVP workflow.",
+      id: "wedding-free",
+      name: "Wedding Free",
+      badge: "Starter",
+      priceLabel: "₹0",
+      billingNote: "15 days validity · No card required",
+      guestLimit: "Up to 50 guest contacts",
+      eventDays: "1 main function",
+      description: "Experience digital invitations, venue maps, and basic RSVP.",
       features: [
-        "Built-in Royal Invitation Card",
-        "Function-wise RSVP & guest self-service page",
-        "Official WhatsApp template delivery",
-        "QR guest passes & mobile check-in",
+        "Built-in Royal Ivory & Gold Card",
+        "Event information & Google Maps link",
+        "Hindi & English bilingual support",
+        "Basic RSVP & guest dashboard",
       ],
     },
     {
-      id: "royal-wedding",
-      name: "[PLACEHOLDER] Royal Celebration",
-      badge: "Popular Placeholder",
-      priceLabel: "[PLACEHOLDER] ₹X,XXX / event",
-      billingNote: "Pricing not final — placeholder only",
-      guestLimit: "Up to 500 guests [PLACEHOLDER]",
-      eventDays: "Up to 5 event days [PLACEHOLDER]",
-      description: "Built for multi-function weddings and hospitality coordination.",
+      id: "wedding-smart",
+      name: "Wedding Smart",
+      badge: "Most Popular",
+      priceLabel: "₹1,999",
+      billingNote: "One-time · 60 days validity · Excl. GST",
+      guestLimit: "Up to 300 guest contacts · 600 WhatsApp credits",
+      eventDays: "Up to 5 wedding functions",
+      description: "Built for multi-function Indian weddings with family access and automated reminders.",
       highlighted: true,
       features: [
-        "Everything in Demo Starter",
-        "Accommodation & transport request tracking",
-        "Morning-of-function daily attendance checks",
-        "CSV/Excel reports & multi-staff roles",
+        "Personalized WhatsApp invitations",
+        "Function-wise & family-wise RSVP",
+        "Automated RSVP & event reminders",
+        "Bride & groom family logins + Excel export",
       ],
     },
     {
-      id: "enterprise",
-      name: "[PLACEHOLDER] Enterprise & Spiritual",
-      badge: "Placeholder",
-      priceLabel: "[PLACEHOLDER] Custom",
-      billingNote: "Pricing not final — placeholder only",
-      guestLimit: "1,000+ guests [PLACEHOLDER]",
-      eventDays: "Multi-day / Multi-event [PLACEHOLDER]",
-      description: "For large-scale corporate conferences, agencies, and spiritual gatherings.",
+      id: "wedding-royal",
+      name: "Wedding Royal",
+      badge: "Full Concierge",
+      priceLabel: "₹5,999",
+      billingNote: "One-time · 120 days validity · Excl. GST",
+      guestLimit: "Up to 1,000 guest contacts · 2,500 WhatsApp credits",
+      eventDays: "Unlimited wedding functions",
+      description: "Complete hospitality, QR gate check-in, live attendance, and assisted setup.",
       features: [
-        "Everything in Royal Celebration",
-        "Multi-event organization workspace",
-        "Dedicated onboarding & priority support",
-        "AI Video & Voice Calls (Coming soon)",
+        "Everything in Smart & Premium",
+        "QR guest passes & mobile gate check-in",
+        "Accommodation & transport coordination",
+        "Assisted setup & priority support",
       ],
     },
   ] satisfies PlanItem[],
   faqs: [
     {
-      question: "[PLACEHOLDER] Do guests need to install an app or create an account?",
+      question: "Do guests need to install an app or create an account?",
       answer:
         "No. Guests receive a secure, mobile-friendly link on WhatsApp and can view the invitation, schedule, Google Maps location, and submit their RSVP without any login or app download.",
     },
     {
-      question: "[PLACEHOLDER] Can guests select which specific functions they will attend?",
+      question: "Can guests select which specific functions they will attend?",
       answer:
         "Yes. For multi-function events like Mehendi, Haldi, Jaimala, and Reception, guests can confirm or decline each function individually along with adult and children counts.",
     },
     {
-      question: "[PLACEHOLDER] Does Aamantra use the official WhatsApp Business API?",
+      question: "Does Aamantra use the official WhatsApp Business API?",
       answer:
         "Yes. Aamantra integrates only with the official Meta WhatsApp Business Cloud API using approved templates, webhook delivery tracking, and automatic opt-out compliance.",
     },
     {
-      question: "[PLACEHOLDER] Can we use our own invitation card image?",
+      question: "Can we use our own invitation card image?",
       answer:
         "Yes. You can use our built-in Royal Ivory & Gold invitation card by default, or upload your own custom image or video artwork.",
     },
     {
-      question: "[PLACEHOLDER] How do accommodation and transportation requests work?",
+      question: "How do accommodation and transportation requests work?",
       answer:
         "During RSVP, guests can indicate whether they need a room or pickup. Organizers can review all requests in one list and update each arrangement from requested to assigned and confirmed.",
     },
     {
-      question: "[PLACEHOLDER] Are AI personalized videos and voice confirmation calls available now?",
+      question: "Are AI personalized videos and voice confirmation calls available now?",
       answer:
         "Both AI personalized invitation videos and automated voice confirmation calls are marked Coming soon and will be rolled out as optional add-ons.",
     },
   ] satisfies FaqItem[],
   contact: {
-    email: "[PLACEHOLDER] hello@aamantra.example",
-    phone: "[PLACEHOLDER] +91 98XXX XXXXX",
-    address: "[PLACEHOLDER] Bizwoke Nova™, India",
-    hours: "[PLACEHOLDER] Mon–Sat, 10:00 AM – 7:00 PM IST",
+    email: "support@aamantra.in",
+    phone: "+91 93193 12671",
+    address: "Bizwoke Nova™, India",
+    hours: "Mon–Sat, 10:00 AM – 7:00 PM IST",
   },
   legal: {
-    privacyTitle: "Privacy Policy [PLACEHOLDER]",
-    privacyUpdated: "Last updated: [PLACEHOLDER DATE]",
+    privacyTitle: "Privacy Policy",
+    privacyUpdated: "Last updated: December 2026",
     privacySections: [
       {
-        heading: "1. Information We Collect [PLACEHOLDER]",
-        body: "This is placeholder privacy policy text for Aamantra™ by Bizwoke Nova™. Before launch, replace this section with your legal counsel's approved description of organizer account data, guest contact details, RSVP records, and communication logs.",
+        heading: "1. Information We Collect",
+        body: "We collect organizer account details, event schedules, and guest contact information uploaded by event organizers strictly for invitation delivery and RSVP coordination.",
       },
       {
-        heading: "2. How Guest Data Is Used [PLACEHOLDER]",
+        heading: "2. How Guest Data Is Used",
         body: "Guest names, phone numbers, and RSVP responses are isolated per organization and used solely to deliver event invitations, reminders, and logistics coordination requested by the event organizer.",
       },
       {
-        heading: "3. Consent, Opt-Out & Retention [PLACEHOLDER]",
-        body: "Guests may opt out of WhatsApp messages at any time by replying STOP. Replace this placeholder with your formal data retention and deletion schedule.",
+        heading: "3. Consent, Opt-Out & Retention",
+        body: "Guests may opt out of WhatsApp messages at any time by replying STOP. Organizers retain full control to export or remove event data.",
       },
     ],
-    termsTitle: "Terms of Service [PLACEHOLDER]",
-    termsUpdated: "Last updated: [PLACEHOLDER DATE]",
+    termsTitle: "Terms of Service",
+    termsUpdated: "Last updated: December 2026",
     termsSections: [
       {
-        heading: "1. Acceptance of Terms [PLACEHOLDER]",
-        body: "This is placeholder Terms of Service text for Aamantra™ by Bizwoke Nova™. Replace with your finalized commercial terms before onboarding paying customers.",
+        heading: "1. Acceptance of Terms",
+        body: "By creating an account on Aamantra™ by Bizwoke Nova™, you agree to these Terms of Service for event invitation and guest communication management.",
       },
       {
-        heading: "2. Acceptable Messaging Use [PLACEHOLDER]",
+        heading: "2. Acceptable Messaging Use",
         body: "Organizers must only upload guest lists for which they have valid consent to send event invitations and reminders via the official WhatsApp Business Platform.",
       },
       {
-        heading: "3. Plans & Subscriptions [PLACEHOLDER]",
-        body: "Placeholder plans, guest limits, and event day caps are subject to your active subscription agreement.",
+        heading: "3. Plans & Subscriptions",
+        body: "Guest contact allowances, WhatsApp credit balances, and validity periods are governed by the package version active at the time of purchase.",
       },
     ],
   },

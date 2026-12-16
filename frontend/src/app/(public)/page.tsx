@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EventStatsSection } from "@/components/public/EventStatsSection";
 import { FaqAccordion } from "@/components/public/FaqAccordion";
 import { SampleInvitationCard } from "@/components/public/SampleInvitationCard";
 import { SITE_CONTENT } from "@/content/site";
@@ -23,33 +24,42 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero */}
-      <section className="border-b border-[#c59d5f]/25 bg-gradient-to-b from-[#fffdf9] to-[#f7efe1] py-14 sm:py-20">
+      <section className="border-b border-[#c59d5f]/30 bg-gradient-to-b from-[#fffdf9] via-[#fcf9f2] to-[#f7efe1] py-14 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 text-center space-y-6">
           <p className="font-[family-name:var(--font-cinzel)] text-xs sm:text-sm tracking-[3px] text-[#8c6239] uppercase">
-            {SITE_CONTENT.hero.eyebrow}
+            ✦ {SITE_CONTENT.hero.eyebrow} ✦
           </p>
-          <h1 className="font-[family-name:var(--font-cinzel)] text-3xl sm:text-5xl font-bold text-[#3a2e26] leading-tight max-w-4xl mx-auto">
+          <h1 className="font-[family-name:var(--font-cinzel)] text-3xl sm:text-5xl font-bold text-[#5c1624] leading-tight max-w-4xl mx-auto">
             {SITE_CONTENT.hero.headline}
           </h1>
-          <p className="text-lg sm:text-xl text-[#3a2e26]/85 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-lg sm:text-xl text-[#262120]/85 max-w-2xl mx-auto leading-relaxed">
             {SITE_CONTENT.hero.subheadline}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
             <Link
               href={SITE_CONTENT.hero.primaryCta.href}
-              className="rounded-full bg-[#8c6239] px-7 py-3 font-[family-name:var(--font-cinzel)] text-xs sm:text-sm font-semibold tracking-wider text-white hover:bg-[#c59d5f] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
+              className="rounded-full bg-[#5c1624] px-7 py-3 font-[family-name:var(--font-cinzel)] text-xs sm:text-sm font-semibold tracking-wider text-white hover:bg-[#3f0d18] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5c1624]"
             >
               {SITE_CONTENT.hero.primaryCta.label}
             </Link>
             <Link
               href={SITE_CONTENT.hero.secondaryCta.href}
-              className="rounded-full border border-[#8c6239] px-7 py-3 font-[family-name:var(--font-cinzel)] text-xs sm:text-sm font-semibold tracking-wider text-[#8c6239] hover:bg-[#c59d5f]/10 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
+              className="rounded-full border border-[#5c1624] px-7 py-3 font-[family-name:var(--font-cinzel)] text-xs sm:text-sm font-semibold tracking-wider text-[#5c1624] hover:bg-[#5c1624]/10 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5c1624]"
             >
               {SITE_CONTENT.hero.secondaryCta.label}
             </Link>
           </div>
+          <div className="pt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-[family-name:var(--font-cinzel)] tracking-wider text-[#8c6239] uppercase">
+            <span>✦ Official WhatsApp Cloud API</span>
+            <span>✦ Function-wise RSVP</span>
+            <span>✦ QR Gate Passes</span>
+            <span>✦ Hindi &amp; English</span>
+          </div>
         </div>
       </section>
+
+      {/* Events We Have Managed (visible in dev, hidden in prod until verified) */}
+      <EventStatsSection />
 
       {/* How it works strip */}
       <section className="py-14 sm:py-16 border-b border-[#c59d5f]/20">
@@ -137,32 +147,32 @@ export default function HomePage() {
       </section>
 
       {/* Pricing Teaser */}
-      <section className="py-14 sm:py-16 bg-[#1f1916] text-[#f7efe1]">
+      <section className="py-14 sm:py-16 bg-[#3f0d18] text-[#f7efe1]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 text-center space-y-6">
           <h2 className="font-[family-name:var(--font-cinzel)] text-2xl sm:text-3xl font-bold text-[#c59d5f]">
             Flexible Plans for Every Event Scale
           </h2>
-          <p className="text-base sm:text-lg text-[#f7efe1]/80 max-w-2xl mx-auto">
-            Transparent guest capacities and multi-day event support. All listed plans are currently [PLACEHOLDER] while final pricing is finalized.
+          <p className="text-base sm:text-lg text-[#f7efe1]/85 max-w-2xl mx-auto">
+            Transparent guest capacities, multi-function support, and instant digital add-ons for every celebration.
           </p>
           <div className="grid gap-6 md:grid-cols-3 text-left pt-2">
             {SITE_CONTENT.plans.map((plan) => (
               <div
                 key={plan.id}
                 className={`rounded-2xl border p-6 space-y-3 ${
-                  plan.highlighted ? "border-[#c59d5f] bg-[#2a211d]" : "border-[#c59d5f]/30 bg-[#251d1a]"
+                  plan.highlighted ? "border-[#c59d5f] bg-[#5c1624]" : "border-[#c59d5f]/35 bg-[#4a111e]"
                 }`}
               >
                 <div className="font-[family-name:var(--font-cinzel)] text-base font-bold text-[#c59d5f]">{plan.name}</div>
                 <div className="text-2xl font-bold text-white">{plan.priceLabel}</div>
-                <div className="text-xs text-[#f7efe1]/70">
+                <div className="text-xs text-[#f7efe1]/75">
                   {plan.guestLimit} · {plan.eventDays}
                 </div>
                 <Link
-                  href={`/signup?plan=${encodeURIComponent(plan.id)}`}
-                  className="inline-block mt-2 rounded-full bg-[#8c6239] px-5 py-2 font-[family-name:var(--font-cinzel)] text-xs font-semibold tracking-wider text-white hover:bg-[#c59d5f] transition"
+                  href="/pricing"
+                  className="inline-block mt-2 rounded-full bg-[#c59d5f] px-5 py-2 font-[family-name:var(--font-cinzel)] text-xs font-semibold tracking-wider text-[#262120] hover:bg-[#f7efe1] transition"
                 >
-                  Choose Plan
+                  Explore Package
                 </Link>
               </div>
             ))}

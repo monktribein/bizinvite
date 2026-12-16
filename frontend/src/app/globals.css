@@ -3,6 +3,16 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  /* Aamantra Brand Design Tokens */
+  --aamantra-maroon: #5c1624;
+  --aamantra-maroon-dark: #3f0d18;
+  --aamantra-gold: #c59d5f;
+  --aamantra-gold-dark: #8c6239;
+  --aamantra-ivory: #fcf9f2;
+  --aamantra-ivory-warm: #f7efe1;
+  --aamantra-charcoal: #262120;
+  --aamantra-shadow-card: 0 12px 30px -12px rgba(63, 13, 24, 0.14);
+  --aamantra-shadow-popover: 0 20px 44px -12px rgba(38, 33, 32, 0.22);
 }
 
 @theme inline {

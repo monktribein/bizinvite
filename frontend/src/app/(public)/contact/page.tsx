@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import { SITE_CONTENT } from "@/content/site";
+import { apiClient } from "@/lib/api/client";
 
 export default function ContactPage() {
-  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000").replace(/\/$/, "");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -33,25 +33,17 @@ export default function ContactPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBase}/api/v1/public/contact`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          eventType,
-          guestCount: guestCount.trim() || undefined,
-          message: message.trim(),
-          consent,
-          website,
-        }),
+      await apiClient.post<{ id: string }>("/api/v1/public/contact", {
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        eventType,
+        guestCount: guestCount.trim() || undefined,
+        message: message.trim(),
+        consent,
+        website,
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json?.error?.message || "Could not submit your inquiry.");
-      }
-      setSuccess(json.message || "Thank you! Our team will reach out shortly.");
+      setSuccess("Thank you! Our team will reach out shortly.");
       setName("");
       setPhone("");
       setEmail("");

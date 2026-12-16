@@ -4,7 +4,7 @@ import { SITE_CONTENT } from "@/content/site";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-[#c59d5f]/30 bg-[#1f1916] text-[#f7efe1]">
+    <footer className="border-t border-[#c59d5f]/40 bg-[#3f0d18] text-[#f7efe1]">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
