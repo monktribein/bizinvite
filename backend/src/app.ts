@@ -41,6 +41,8 @@ export function createApp(): Express {
         if (/^https:\/\/([a-zA-Z0-9-]+\.)*vercel\.app$/.test(origin)) return callback(null, true);
         // Automatically allow Tirvona domains (e.g. https://event.tirvona.com)
         if (/^https?:\/\/([a-zA-Z0-9-]+\.)*tirvona\.com$/.test(origin)) return callback(null, true);
+        // Allow any localhost/127.0.0.1 port in local development (e.g. 3000, 3001)
+        if (env.NODE_ENV !== "production" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return callback(null, true);
         callback(null, false);
       },
       credentials: true,
