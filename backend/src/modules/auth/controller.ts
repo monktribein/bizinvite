@@ -57,3 +57,17 @@ export async function changePassword(req: Request, res: Response) {
   await authService.changePassword(req.auth!.userId, currentPassword, newPassword);
   sendSuccess(req, res, { message: "Password changed. Please sign in again." });
 }
+
+export async function forgotPassword(req: Request, res: Response) {
+  const { email } = (await import("zod")).z.object({ email: (await import("zod")).z.string().trim().email() }).parse(req.body);
+  const result = await authService.requestPasswordReset(email);
+  sendSuccess(req, res, result, { message: "If an account exists for this email, a reset link has been generated." });
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  const { z } = await import("zod");
+  const { passwordSchema } = await import("./password");
+  const { token, newPassword } = z.object({ token: z.string().trim().min(10), newPassword: passwordSchema }).parse(req.body);
+  await authService.resetPassword(token, newPassword);
+  sendSuccess(req, res, { reset: true }, { message: "Password reset successful. Please sign in." });
+}

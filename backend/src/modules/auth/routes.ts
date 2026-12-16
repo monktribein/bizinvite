@@ -8,6 +8,8 @@ export const authRouter = Router();
 authRouter.post("/login", authRateLimit, controller.login);
 authRouter.post("/refresh", authRateLimit, controller.refresh);
 authRouter.post("/accept-invite", authRateLimit, controller.acceptInvite);
+authRouter.post("/forgot-password", authRateLimit, controller.forgotPassword);
+authRouter.post("/reset-password", authRateLimit, controller.resetPassword);
 
 authRouter.post("/logout", authenticate, controller.logout);
 authRouter.get("/me", authenticate, controller.me);

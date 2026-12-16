@@ -241,3 +241,43 @@ export async function changePassword(userId: string, currentPassword: string, ne
   // End every other session.
   await RefreshToken.updateMany({ userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: "password_changed" } });
 }
+
+export async function requestPasswordReset(email: string): Promise<{ sent: true; resetToken?: string }> {
+  const { User } = await import("../users/model");
+  const user = await User.findOne({ email: email.toLowerCase().trim(), status: "active" });
+  if (!user) {
+    // Do not leak account existence
+    return { sent: true };
+  }
+  const { randomBytes } = await import("crypto");
+  const { sha256 } = await import("../../common/utils/crypto");
+  const rawToken = randomBytes(32).toString("hex");
+  user.resetTokenHash = sha256(rawToken);
+  user.resetExpiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+  await user.save();
+
+  // In non-production / when no email transport is configured, return token for testing/dev
+  return process.env.NODE_ENV === "production" ? { sent: true } : { sent: true, resetToken: rawToken };
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  const { User } = await import("../users/model");
+  const { sha256 } = await import("../../common/utils/crypto");
+  const tokenHash = sha256(token.trim());
+  const user = await User.findOne({
+    resetTokenHash: tokenHash,
+    resetExpiresAt: { $gt: new Date() },
+  }).select("+resetTokenHash +resetExpiresAt");
+  if (!user) {
+    throw Errors.validation("Reset link is invalid or has expired", { token: ["Invalid or expired reset token"] });
+  }
+  user.passwordHash = await hashPassword(newPassword);
+  user.resetTokenHash = undefined;
+  user.resetExpiresAt = undefined;
+  user.passwordChangedAt = new Date();
+  await user.save();
+  await RefreshToken.updateMany(
+    { userId: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date(), revokedReason: "password_reset" } }
+  );
+}

@@ -15,12 +15,15 @@ const userSchema = new Schema(
     defaultOrganizationId: { type: Schema.Types.ObjectId, ref: "Organization" },
     inviteTokenHash: { type: String, select: false },
     inviteExpiresAt: { type: Date, select: false },
+    resetTokenHash: { type: String, select: false },
+    resetExpiresAt: { type: Date, select: false },
     passwordChangedAt: { type: Date },
   },
-  { ...baseSchemaOptions(["passwordHash", "inviteTokenHash", "inviteExpiresAt"]), collection: "users" }
+  { ...baseSchemaOptions(["passwordHash", "inviteTokenHash", "inviteExpiresAt", "resetTokenHash", "resetExpiresAt"]), collection: "users" }
 );
 
 userSchema.index({ inviteTokenHash: 1 }, { sparse: true });
+userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 
 export type UserDoc = HydratedDocument<InferSchemaType<typeof userSchema>>;
 export const User = model("User", userSchema);
