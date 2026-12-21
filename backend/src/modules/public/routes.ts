@@ -22,6 +22,7 @@ const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
   password: passwordSchema,
   planId: objectIdSchema.optional(),
+  packageId: objectIdSchema.optional(),
   /** Spam honeypot: must remain empty. */
   website: z.string().max(0, "Spam detected").optional(),
 });
@@ -107,6 +108,10 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
     throw Errors.conflict("An account with this email already exists");
   }
 
+  if (body.packageId && body.planId) {
+    throw Errors.validation("Choose a single package or plan");
+  }
+  const selected = body.packageId ? await packageService.getPublicPackageById(body.packageId) : undefined;
   const plan = body.planId
     ? await Plan.findOne({ _id: body.planId, isActive: true })
     : await ensureDemoPlan();
@@ -149,6 +154,8 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
   const subscription = await Subscription.create({
     organizationId: org._id,
     planId: plan._id,
+    selectedPackageId: selected?.id,
+    selectedPackageVersionId: selected?.version.id,
     plan: "starter",
     status: "pending_payment",
     currentPeriodStart: now,

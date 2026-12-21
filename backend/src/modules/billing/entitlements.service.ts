@@ -105,7 +105,10 @@ export async function getEntitlements(organizationId: string, now = new Date()):
 
   const snapshot = await SubscriptionEntitlementSnapshot.findOne({ subscriptionId: sub._id });
   if (snapshot) {
-    const keys = snapshot.enabledFeatureKeys ?? [];
+    const baseKeys = new Set(snapshot.enabledFeatureKeys ?? []);
+    for (const g of snapshot.grantedFeatures ?? []) baseKeys.add(g.toUpperCase());
+    for (const r of snapshot.revokedFeatures ?? []) baseKeys.delete(r.toUpperCase());
+    const keys = Array.from(baseKeys);
     return {
       status: effectiveStatus,
       isActive,

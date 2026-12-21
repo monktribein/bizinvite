@@ -86,13 +86,17 @@ export async function getPublicPackageById(packageId: string) {
   await ensurePackageCatalogSeeded();
   const pkg = await Package.findOne({ _id: packageId, status: "active", publicVisibility: true });
   if (!pkg || !pkg.currentPublishedVersionId) throw Errors.notFound("Package");
-  const ver = await PackageVersion.findOne({ _id: pkg.currentPublishedVersionId, status: "published" });
+  if (!(await PackageCategory.exists({ code: pkg.categoryCode, status: "active" }))) {
+    throw Errors.notFound("Package");
+  }
+  const ver = await PackageVersion.findOne({ _id: pkg.currentPublishedVersionId, packageId: pkg._id, status: "published" });
   if (!ver) throw Errors.notFound("PackageVersion");
   const pfs = await PackageFeature.find({ packageVersionId: ver._id, enabled: true });
   const fm = await FeatureMaster.find({ key: { $in: pfs.map((f) => f.featureKey) }, developmentStatus: "AVAILABLE" });
   return {
     ...pkg.toJSON(),
-    version: ver.toJSON(),
+    id: pkg.id as string,
+    version: { ...ver.toJSON(), id: ver.id as string },
     features: fm.map((f) => ({ key: f.key, name: f.name, category: f.category })),
   };
 }

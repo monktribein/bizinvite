@@ -151,6 +151,8 @@ const subscriptionEntitlementSnapshotSchema = new Schema(
       maxTeamMembers: { type: Number, default: 1 },
     },
     enabledFeatureKeys: { type: [String], default: [] },
+    grantedFeatures: { type: [String], default: [] },
+    revokedFeatures: { type: [String], default: [] },
     validityDays: { type: Number, default: 30 },
     commercialTerms: { type: String },
   },

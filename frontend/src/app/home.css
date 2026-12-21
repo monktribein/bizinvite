@@ -1,0 +1,740 @@
+@font-face {
+  font-family: Inter;
+  src: url(/nimantran/inter-latin-wght-normal.woff2);
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Noto Sans Devanagari;
+  src: url(/nimantran/noto-sans-devanagari-devanagari-wght-normal.woff2);
+  font-weight: 100 900;
+  font-display: swap;
+}
+.nim {
+  --w: #800020;
+  --gold: #b58b35;
+  --edge: #e7d8c5;
+  --shadow: 0 4px 12px #4925091c, 0 1px 3px #4925090b;
+  color: #21191a;
+  background: #fff8ec;
+  font:
+    500 clamp(13px, 1vw, 15px)/1.32 Inter,
+    "Noto Sans Devanagari",
+    sans-serif;
+  text-align: center;
+}
+.nim :is(button, summary) {
+  cursor: pointer;
+}
+.nim svg {
+  width: 2.6em;
+  height: 2.6em;
+  stroke-width: 1.6;
+  color: var(--w);
+  flex: none;
+}
+.nim
+  :where(
+    .bar,
+    nav,
+    .lang,
+    .actions,
+    .primary,
+    .outline,
+    h2,
+    em,
+    .cta,
+    .guest,
+    li,
+    .tiles button,
+    .benefits > div,
+    summary
+  ) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+}
+.nim header {
+  background: white;
+  box-shadow: 0 1px 6px #32150015;
+  position: relative;
+  z-index: 4;
+}
+.nim :is(.bar, .wrap, .hero) {
+  max-width: 1440px;
+  margin: auto;
+}
+.nim .bar {
+  width: 97%;
+  padding: 5px 0;
+  height: clamp(65px, 5.3vw, 80px);
+  white-space: nowrap;
+}
+.nim .brand {
+  background: url(/nimantran/brand.webp) center/contain no-repeat;
+  width: clamp(93px, 10vw, 146px);
+  height: 100%;
+  margin-right: auto;
+}
+.nim nav,
+.nim .bar > .primary {
+  display: none;
+}
+.nim nav.open {
+  display: grid;
+  position: absolute;
+  inset: 100% 0 auto;
+  background: white;
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+.nim nav a {
+  padding: 0.6em 0;
+  border-bottom: 2px solid transparent;
+}
+.nim nav a:is(:first-child, :hover) {
+  color: var(--w);
+  border-color: currentColor;
+}
+.nim :is(.primary, .outline, .lang) {
+  border: 1px solid var(--w);
+  border-radius: 50px;
+  font-weight: 650;
+  min-height: 2.65em;
+  padding: 0.48em 1.5em;
+  transition: 0.2s;
+}
+.nim .primary {
+  background: linear-gradient(#980f30, #670017);
+  color: white;
+}
+.nim .outline {
+  color: var(--w);
+}
+.nim .lang {
+  border-color: var(--edge);
+  padding: 0 0.4em;
+  gap: 0;
+}
+.nim .lang button {
+  padding: 0 0.45em;
+  color: #655955;
+}
+.nim .lang button + button {
+  border-left: 1px solid #b7a698;
+}
+.nim .lang [aria-pressed="true"] {
+  color: var(--w);
+  font-weight: 800;
+}
+.nim .toggle svg {
+  width: 24px;
+}
+.nim .hero {
+  background: linear-gradient(110deg, #f9ece2, #fffaf4);
+  position: relative;
+}
+.nim .copy {
+  padding: 26px 5% 0;
+  text-align: left;
+  font-size: clamp(14px, 1.08vw, 16px);
+}
+.nim .eyebrow {
+  font-weight: 700;
+  text-transform: uppercase;
+  max-width: 25em;
+  text-wrap: balance;
+}
+.nim .line {
+  color: #a67017;
+  line-height: 1.6;
+  background: linear-gradient(var(--gold), var(--gold)) center/100% 1px
+    no-repeat;
+  width: 80%;
+  padding-left: 12%;
+}
+.nim h1 {
+  font:
+    bold clamp(26px, 7.6vw, 44px)/1.04 Georgia,
+    serif;
+  letter-spacing: -0.027em;
+  color: #71001d;
+  text-transform: uppercase;
+}
+.nim:lang(hi) h1 {
+  font-family: "Noto Sans Devanagari";
+  line-height: 1.19;
+}
+.nim .copy p {
+  margin-top: 0.58em;
+}
+.nim .actions {
+  margin: 1em 0 0.7em;
+  gap: 4%;
+  font-size: clamp(11px, 3vw, 15px);
+}
+.nim .actions a {
+  flex: 1;
+  white-space: nowrap;
+  padding: 0.65em 0.3em;
+  gap: 0.4em;
+}
+.nim .actions .outline {
+  border-color: var(--gold);
+  color: #482604;
+  background: #fffaf3;
+}
+.nim .actions svg,
+.nim .cta a svg {
+  width: 1em;
+  height: 1em;
+  color: inherit;
+}
+.nim .actions .outline svg {
+  fill: currentColor;
+}
+.nim em {
+  font:
+    bold italic 1.3em Georgia,
+    "Noto Sans Devanagari",
+    serif;
+  color: var(--w);
+}
+.nim :is(h2, em):before,
+.nim :is(h2, em):after {
+  content: "✧❖✧";
+  background: linear-gradient(90deg, transparent, var(--gold), transparent)
+    center/100% 1px no-repeat;
+  width: 4em;
+  font-size: 0.77em;
+  color: #ab761d;
+  flex: none;
+}
+.nim .art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 614/329;
+  background: url(/nimantran/hero.webp) center/cover;
+  mask-image:
+    linear-gradient(transparent, #000 12%),
+    linear-gradient(90deg, transparent, #000 6%);
+  mask-composite: intersect;
+}
+.nim .wrap {
+  padding: 0 1.65%;
+}
+.nim :is(h2, h3) {
+  color: #70001b;
+  text-transform: uppercase;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.nim h2 {
+  font-size: clamp(18px, 1.55vw, 23px);
+  margin: 1.15em 0 0.7em;
+}
+.nim #events h2 {
+  font-family: Georgia, "Noto Sans Devanagari", serif;
+  font-size: clamp(20px, 1.75vw, 26px);
+}
+.nim
+  :where(
+    .four,
+    .features,
+    ol,
+    #about,
+    .solutions,
+    .benefits,
+    #faq > div,
+    .bottom
+  ) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 1.15vw, 18px);
+}
+.nim :is(.tiles article, .features > div, .scenes button) {
+  border: 1px solid #f2e6d6;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: linear-gradient(120deg, #fffdfa, #fff7ed);
+  transition: 0.2s;
+}
+.nim :is(.tiles article, .scenes button, .primary, .outline):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px #70001b29;
+}
+.nim .tiles {
+  grid-template-columns: 1fr;
+}
+.nim .tiles article {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  position: relative;
+  text-align: left;
+  scroll-margin-top: 12px;
+}
+.nim article:target {
+  outline: 2px solid var(--gold);
+}
+.nim article > div:first-child,
+.nim .scenes span,
+.nim .photo {
+  background: center/cover;
+}
+.nim article > div + div {
+  padding: 0.85em 0.55em 0.85em 1em;
+}
+.nim .tiles button {
+  text-align: left;
+  color: #71001d;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 1.27em;
+  line-height: 1.12;
+  margin-bottom: 0.55em;
+  justify-content: start;
+  gap: 0.55em;
+}
+.nim .tiles button:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.nim .tiles button svg {
+  color: #794805;
+  height: 2em;
+  width: 2em;
+}
+.nim ul li {
+  justify-content: start;
+  gap: 0.42em;
+  padding: 0.19em 0;
+}
+.nim ul li svg {
+  width: 1.12em;
+  height: 1.12em;
+  stroke-width: 3;
+}
+.nim .features,
+.nim ol,
+.nim .benefits {
+  padding: 0 1.5%;
+}
+.nim :where(.features > div, ol li, #about > div) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: start;
+  gap: 0.5em;
+  text-wrap: balance;
+  padding: 0.8em 0.35em;
+  font-weight: 650;
+  line-height: 1.14;
+}
+.nim .features > div {
+  font-size: 1.07em;
+}
+.nim :is(.features, #about, ol) .lucide-message-circle {
+  color: #117936;
+}
+.nim ol {
+  margin: 1.5em 0;
+  row-gap: 22px;
+}
+.nim ol li {
+  position: relative;
+  border: 1px solid #edddc6;
+  background: #fcf1e1;
+  border-radius: 50%;
+  padding: 1.15em 0.5em 0.85em;
+}
+.nim ol svg,
+.nim #about svg {
+  width: 2em;
+  height: 2em;
+}
+.nim ol b {
+  position: absolute;
+  top: -0.8em;
+  width: 1.65em;
+  line-height: 1.65;
+  border-radius: 50%;
+  background: var(--w);
+  color: white;
+}
+.nim #about {
+  align-items: center;
+  padding: 0.8em;
+  gap: 0;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: linear-gradient(100deg, #f9ead6, #fffdfa, #fcf0de);
+}
+.nim #about h3 {
+  grid-column: 1/-1;
+  font-size: 1.3em;
+}
+.nim #about > div {
+  border-left: 1px solid var(--edge);
+  padding: 0.25em;
+}
+.nim .solutions {
+  grid-template-columns: 1fr;
+}
+.nim .scenes button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 0.85em;
+  font-size: 0.95em;
+  text-wrap: balance;
+  border-radius: 10px;
+}
+.nim .scenes span,
+.nim .photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.12;
+}
+.nim .scenes strong {
+  margin: 0.5em 0 0.25em;
+  color: var(--w);
+  font-size: 1.08em;
+}
+.nim .guest {
+  text-align: left;
+}
+.nim .guest button {
+  background: url(/nimantran/guest.webp) center/contain no-repeat;
+  width: 36%;
+  aspect-ratio: 137/144;
+  mix-blend-mode: multiply;
+}
+.nim .guest h3 {
+  font-size: 1.42em;
+  margin-bottom: 0.6em;
+}
+.nim .guest li {
+  padding: 0.4em 0;
+}
+.nim .guest svg {
+  border-radius: 50%;
+  background: var(--w);
+  color: white;
+  padding: 2px;
+}
+.nim #pricing > a {
+  color: var(--w);
+  font-weight: 650;
+}
+.nim .benefits > div {
+  text-align: left;
+  justify-content: start;
+}
+.nim .benefits svg {
+  background: #fbeccb;
+  color: #73400a;
+  border-radius: 50%;
+  padding: 0.5em;
+  width: 3.4em;
+  height: 3em;
+}
+.nim .cta {
+  color: white;
+  background: linear-gradient(110deg, #670016, #9b0c2a, #670016);
+  margin: 1.6em 2% 0;
+  padding: 1em;
+  border-radius: 14px;
+  flex-direction: column;
+}
+.nim .cta h3 {
+  text-transform: none;
+  color: white;
+  font-size: 1.7em;
+  margin-bottom: 0.15em;
+}
+.nim .cta .primary {
+  background: linear-gradient(#ffe6a6, #eabe62);
+  color: #280f06;
+  font-size: 1.1em;
+}
+.nim .cta > svg {
+  display: none;
+}
+.nim #faq > div {
+  grid-template-columns: 1fr;
+  gap: 5px 5%;
+  text-align: left;
+  align-items: start;
+  margin: 0 4% 1.5em;
+}
+.nim details {
+  border: 1px solid #dfd3c6;
+  border-radius: 6px;
+  padding: 0.4em 1.2em;
+}
+.nim summary {
+  justify-content: space-between;
+  font-weight: 650;
+}
+.nim summary:after {
+  content: "+";
+  font-size: 1.4em;
+  line-height: 1;
+}
+.nim details[open] summary:after {
+  content: "−";
+}
+.nim details p {
+  margin: 0.6em 0;
+}
+.nim footer {
+  background: #600016;
+  color: white;
+  text-align: left;
+  padding: 1.1em 3%;
+}
+.nim .bottom {
+  border-bottom: 1px solid #ffffff66;
+  margin-bottom: 0.65em;
+  padding-bottom: 1em;
+}
+.nim .bottom > div {
+  display: grid;
+  gap: 0.3em;
+  align-content: start;
+}
+.nim .bottom > div:first-child {
+  text-align: center;
+  grid-column: 1/-1;
+}
+.nim .bottom strong {
+  font-size: 1.8em;
+}
+.nim .bottom em {
+  color: white;
+}
+.nim .bottom b {
+  font-size: 1.15em;
+}
+.nim footer a:hover {
+  text-decoration: underline;
+}
+.nim dialog {
+  margin: auto;
+  width: min(92%, 440px);
+  background: #fff8ec;
+  color: var(--w);
+  border: 3px double var(--gold);
+  padding: 30px 20px;
+  border-radius: 18px;
+}
+.nim dialog::backdrop {
+  background: #30031499;
+}
+.nim .close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.nim dialog .four {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 15px auto;
+}
+.nim dialog svg {
+  margin: auto;
+  width: 24px;
+  height: 24px;
+}
+.nim dialog [aria-pressed="true"] {
+  background: var(--w);
+  border-radius: 6px;
+}
+.nim dialog [aria-pressed="true"] svg {
+  color: white;
+}
+.nim dialog h3,
+.nim dialog .primary,
+.nim dialog [role="status"] {
+  margin: 16px auto 6px;
+}
+@media (max-width: 599px) {
+  .nim .bar {
+    gap: 1.4vw;
+    font-size: clamp(11px, 3.1vw, 14px);
+  }
+  .nim .bar .outline {
+    padding: 0.5em 0.9em;
+  }
+  .nim :is(h2, em):before,
+  .nim :is(h2, em):after {
+    width: 2em;
+  }
+  .nim .wrap {
+    padding: 0 4%;
+  }
+  .nim .benefits svg {
+    width: 2.5em;
+    height: 2.5em;
+  }
+}
+@media (min-width: 600px) {
+  .nim .bar > .primary {
+    display: flex;
+  }
+  .nim .tiles,
+  .nim #faq > div {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .nim .features,
+  .nim .scenes,
+  .nim ol {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .nim #about,
+  .nim .benefits {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .nim .guest button {
+    max-width: 200px;
+  }
+  .nim .bottom {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (min-width: 900px) {
+  .nim .hero {
+    display: flex;
+    align-items: center;
+    min-height: min(32.15vw, 463px);
+  }
+  .nim .copy {
+    width: 40%;
+    padding: 1.25% 0 1% 5.5%;
+    font-size: min(1.07vw, 15.4px);
+    line-height: 1.24;
+    position: relative;
+    z-index: 1;
+  }
+  .nim h1 {
+    font-size: min(3.04vw, 43.8px);
+  }
+  .nim .actions {
+    font-size: min(1vw, 14.4px);
+  }
+  .nim .art {
+    position: absolute;
+    right: 0;
+    width: 60%;
+    mask-image: linear-gradient(90deg, transparent, #000 6%);
+  }
+  .nim .features {
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.72vw;
+  }
+  .nim ol {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4%;
+  }
+  .nim ol li:not(:last-child):after {
+    content: "›";
+    position: absolute;
+    right: -26%;
+    top: 33%;
+    font-size: 1.7em;
+  }
+  .nim #about {
+    grid-template-columns: 2.3fr repeat(6, 1fr);
+  }
+  .nim #about h3,
+  .nim .bottom > div:first-child {
+    grid-column: auto;
+  }
+  .nim .benefits {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .nim .cta {
+    flex-direction: row;
+    justify-content: space-around;
+    text-align: left;
+    padding: 0.65em;
+  }
+  .nim .cta > svg {
+    display: block;
+    opacity: 0.3;
+    color: #f8be64;
+    width: 5em;
+    height: 4em;
+    stroke-width: 0.7;
+  }
+  .nim .bottom {
+    grid-template-columns: 1.8fr 1fr 1.15fr 1fr 1fr;
+  }
+}
+@media (min-width: 1100px) {
+  .nim .bar {
+    font-size: min(0.92vw, 14px);
+    gap: 1.2vw;
+  }
+  .nim nav,
+  .nim nav.open {
+    display: flex;
+    position: static;
+    gap: 1.55vw;
+    padding: 0;
+    box-shadow: none;
+  }
+  .nim .toggle {
+    display: none;
+  }
+  .nim .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: min(0.91vw, 13.1px);
+  }
+  .nim .solutions {
+    grid-template-columns: 62% 1fr;
+    align-items: end;
+    font-size: min(0.97vw, 14px);
+  }
+  .nim .benefits {
+    font-size: min(0.99vw, 14px);
+  }
+}
+.nim .tiles ul svg {
+  color: #794805;
+}
+.nim .guest button {
+  clip-path: polygon(0 0, 95% 0, 95% 15%, 100% 15%, 100% 100%, 0 100%);
+}
+@media (max-width: 599px) {
+  .nim :is(h2, em):before,
+  .nim :is(h2, em):after {
+    font-size: 10px;
+    width: 26px;
+  }
+}
+.nim article > div + div {
+  min-width: 0;
+}
+.nim .tiles button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.nim .tiles button svg {
+  width: 1.65em;
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .nim .tiles button {
+    font-size: 1.15em;
+    gap: 0.3em;
+  }
+}
+@media (max-width: 599px) {
+  .nim .copy em {
+    font-size: clamp(13px, 4vw, 19px);
+    gap: 0.25em;
+  }
+}

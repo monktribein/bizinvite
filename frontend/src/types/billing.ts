@@ -75,6 +75,7 @@ export interface AdminPackage {
 }
 
 export interface PublicPackage {
+  description?: string;
   id: string;
   categoryCode: string;
   code: string;

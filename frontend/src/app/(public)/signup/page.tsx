@@ -9,6 +9,7 @@ import { billingPackageApi } from "@/lib/api/billing";
 function SignupFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const packageId = searchParams.get("package") ?? undefined;
   const planId = searchParams.get("plan") ?? undefined;
   const uid = useId();
 
@@ -27,7 +28,7 @@ function SignupFormInner() {
     setSubmitting(true);
     setError(null);
     try {
-      await billingPackageApi.publicSignup({ ...form, planId });
+      await billingPackageApi.publicSignup({ ...form, planId, packageId });
       router.push("/login?registered=1");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed");

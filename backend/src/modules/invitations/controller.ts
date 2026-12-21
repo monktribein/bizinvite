@@ -75,3 +75,28 @@ export async function saveEventCard(req: Request, res: Response) {
   const data = await invitationService.saveEventInvitationCard(actorFromRequest(req), eventId, body);
   sendSuccess(req, res, data, { message: "Invitation card saved to event" });
 }
+
+export async function previewPersonalizedVideo(req: Request, res: Response) {
+  const { z } = await import("zod");
+  const videoService = await import("./video.service");
+  const body = z
+    .object({
+      guestName: z.string().trim().min(1).max(120),
+      eventTitle: z.string().trim().min(1).max(200),
+      language: z.enum(["en", "hi"]).default("en"),
+      voiceId: z.string().trim().max(64).optional(),
+    })
+    .parse(req.body);
+
+  const [tts, ffmpegReady] = await Promise.all([
+    videoService.generateElevenLabsGreeting(body),
+    videoService.isFfmpegAvailable(),
+  ]);
+
+  sendSuccess(req, res, {
+    usedElevenLabs: tts.usedElevenLabs,
+    audioBytes: tts.audioBuffer?.length ?? 0,
+    ffmpegAvailable: ffmpegReady,
+    audioBase64: tts.audioBuffer ? tts.audioBuffer.toString("base64") : null,
+  });
+}

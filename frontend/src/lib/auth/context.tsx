@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useState, useEffect } fr
 import { useRouter } from "next/navigation";
 import { User, Permission } from "@/types/auth";
 import { Organization } from "@/types/organization";
+import { ApiError } from "@/lib/api/client";
 import { authService } from "@/services/auth.service";
 import { organizationService } from "@/services/organization.service";
 import { isMockEnabled } from "@/services/config";
@@ -42,49 +43,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     async function initAuth() {
+      if (cancelled) return;
       try {
-        const storedToken = typeof window !== "undefined" ? localStorage.getItem("bizinvite_access_token") : null;
-        if (storedToken || isMockEnabled()) {
-          const currentUser = await authService.getCurrentUser();
-          setUser(currentUser);
-          if (currentUser.organizationId) {
-            if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", currentUser.organizationId);
-            const org = await organizationService.getOrganization(currentUser.organizationId);
-            setOrganization(org);
-          } else if (currentUser.role === "PLATFORM_SUPER_ADMIN") {
-            const savedOrgId = typeof window !== "undefined" ? localStorage.getItem("bizinvite_current_org_id") : null;
-            if (savedOrgId) {
-              const org = await organizationService.getOrganization(savedOrgId);
-              setOrganization(org);
-            } else {
-              const orgs = await organizationService.listOrganizations();
-              if (orgs.length > 0) {
-                if (typeof window !== "undefined") localStorage.setItem("bizinvite_current_org_id", orgs[0].id);
-                setOrganization(orgs[0]);
-              }
-            }
-          }
+        if (!localStorage.getItem("bizinvite_access_token") && !isMockEnabled()) return;
+        const currentUser = await authService.getCurrentUser();
+        if (cancelled) return;
+        const orgId = currentUser.organizationId ||
+          (currentUser.role === "PLATFORM_SUPER_ADMIN" && localStorage.getItem("bizinvite_current_org_id"));
+        let org: Organization | null = null;
+        if (orgId) {
+          localStorage.setItem("bizinvite_current_org_id", orgId);
+          org = await organizationService.getOrganization(orgId);
+        } else if (currentUser.role === "PLATFORM_SUPER_ADMIN") {
+          org = (await organizationService.listOrganizations())[0] ?? null;
+          if (!cancelled && org) localStorage.setItem("bizinvite_current_org_id", org.id);
         }
+        if (cancelled) return;
+        setUser(currentUser);
+        setOrganization(org);
       } catch (err) {
-        console.warn("Auth initialization failed (session may be expired):", err);
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("bizinvite_access_token");
-          localStorage.removeItem("bizinvite_refresh_token");
-          localStorage.removeItem("bizinvite_current_user_email");
-          localStorage.removeItem("bizinvite_current_org_id");
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          // The API client already attempted refresh and discarded expired credentials.
+          if (!localStorage.getItem("bizinvite_access_token")) setCurrentEventIdState("");
+        } else {
+          console.warn("Could not restore session:", err);
         }
         setUser(null);
         setOrganization(null);
-        if (typeof window !== "undefined" && window.location.pathname.startsWith("/dashboard")) {
-          router.replace("/login");
-        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
-    initAuth();
-  }, [router]);
+    // Skip the discarded effect during React's development mount check.
+    queueMicrotask(initAuth);
+    return () => { cancelled = true; };
+  }, []);
 
   const login = async (email: string, password?: string) => {
     setIsLoading(true);

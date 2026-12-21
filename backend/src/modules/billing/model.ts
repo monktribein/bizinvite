@@ -26,11 +26,19 @@ const subscriptionSchema = new Schema(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true, unique: true },
     planId: { type: Schema.Types.ObjectId, ref: "Plan" },
+    // Signup selection only. Paid entitlements are issued by order activation.
+    selectedPackageId: { type: Schema.Types.ObjectId, ref: "Package" },
+    selectedPackageVersionId: { type: Schema.Types.ObjectId, ref: "PackageVersion" },
     plan: { type: String, enum: ["starter", "growth", "enterprise"], default: "starter" },
     status: {
       type: String,
       enum: ["pending_payment", "active", "expired", "trialing", "past_due", "cancelled"],
       default: "active",
+    },
+    source: {
+      type: String,
+      enum: ["paid_gateway", "admin_grant", "test_bypass"],
+      default: "paid_gateway",
     },
     currentPeriodStart: { type: Date, required: true },
     currentPeriodEnd: { type: Date, required: true },

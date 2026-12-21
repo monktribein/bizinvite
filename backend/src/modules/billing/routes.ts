@@ -34,6 +34,9 @@ billingRouter.post("/admin/orders/:id/refund", requirePlatformAdmin, controller.
 billingRouter.post("/admin/coupons", requirePlatformAdmin, controller.createCoupon);
 billingRouter.get("/admin/commercial-reports", requirePlatformAdmin, controller.commercialReports);
 billingRouter.get("/admin/commercial-reports/export", requirePlatformAdmin, controller.exportCommercialReports);
+billingRouter.get("/admin/organizations", requirePlatformAdmin, controller.listAdminOrganizations);
+billingRouter.post("/admin/organizations/:orgId/grant-test-plan", requirePlatformAdmin, controller.grantTestPlan);
+billingRouter.patch("/admin/organizations/:orgId/feature-overrides", requirePlatformAdmin, controller.updateOrgFeatureOverrides);
 
 billingRouter.post("/subscriptions/upgrade-preview", controller.upgradePreview);
 billingRouter.post("/subscriptions/upgrade", controller.upgradeSubscription);

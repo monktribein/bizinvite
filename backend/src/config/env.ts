@@ -81,6 +81,7 @@ const envSchema = z
 
     /** ElevenLabs API key for voice-clone intro generation. Optional in dev/test. */
     ELEVENLABS_API_KEY: optionalString,
+    ENABLE_TEST_BILLING_BYPASS: z.enum(["true", "false"]).default("false"),
 
     /**
      * Comma-separated DNS resolvers for Node (e.g. "8.8.8.8,1.1.1.1"). Optional; only needed where Node's

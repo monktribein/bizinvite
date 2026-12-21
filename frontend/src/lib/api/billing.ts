@@ -13,12 +13,15 @@ export const billingPackageApi = {
   listPublicCategories: () => apiClient.get<PackageCategory[]>("/api/v1/public/packages/categories"),
   listPublicPackages: (category?: string) =>
     apiClient.get<PublicPackage[]>(`/api/v1/public/packages${category ? `?category=${encodeURIComponent(category)}` : ""}`),
+  getPublicPackage: (id: string) =>
+    apiClient.get<PublicPackage>(`/api/v1/public/packages/${encodeURIComponent(id)}`),
   publicSignup: (payload: {
     organizationName: string;
     ownerName: string;
     email: string;
     password: string;
     planId?: string;
+    packageId?: string;
   }) => apiClient.post<{ user: unknown; organization: unknown; accessToken?: string }>("/api/v1/public/signup", payload),
 
   // Customer Entitlements

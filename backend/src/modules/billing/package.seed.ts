@@ -20,7 +20,7 @@ const FEATURES: Array<{ key: string; name: string; category: string; development
   { key: "INVITE_DIGITAL", name: "Digital invitation", category: "Invitations", developmentStatus: "AVAILABLE" },
   { key: "INVITE_MANUAL_SHARE", name: "Manual invitation sharing", category: "Invitations", developmentStatus: "AVAILABLE" },
   { key: "INVITE_WHATSAPP", name: "Personalized WhatsApp invitation", category: "Invitations", developmentStatus: "AVAILABLE" },
-  { key: "INVITE_VIDEO_PERSONALIZED", name: "Personalized video invitation", category: "Invitations", developmentStatus: "NOT_AVAILABLE" },
+  { key: "INVITE_VIDEO_PERSONALIZED", name: "Personalized video invitation", category: "Invitations", developmentStatus: "AVAILABLE" },
   { key: "RSVP_BASIC", name: "Basic RSVP", category: "RSVP", developmentStatus: "AVAILABLE" },
   { key: "RSVP_FAMILY", name: "Family-wise RSVP", category: "RSVP", developmentStatus: "AVAILABLE" },
   { key: "RSVP_FUNCTION", name: "Function-wise RSVP", category: "RSVP", developmentStatus: "AVAILABLE" },

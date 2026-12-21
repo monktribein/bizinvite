@@ -65,28 +65,33 @@ class ApiClient {
     const refreshToken = localStorage.getItem("bizinvite_refresh_token");
     if (!refreshToken) return null;
 
-    try {
-      const response = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-      });
+    const response = await fetch(`${this.baseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
 
-      if (!response.ok) {
-        localStorage.removeItem("bizinvite_access_token");
-        localStorage.removeItem("bizinvite_refresh_token");
-        return null;
-      }
-
-      const data = await response.json();
-      if (data?.data?.accessToken) {
-        this.setTokens(data.data.accessToken, data.data.refreshToken);
-        return data.data.accessToken;
-      }
-    } catch {
-      return null;
+    // A rejected credential ends the session. Temporary failures must not erase it.
+    if ([400, 401, 403, 422].includes(response.status)) return null;
+    if (!response.ok) {
+      throw new ApiError({ code: "REFRESH_FAILED", message: "Session refresh unavailable" }, response.status);
     }
-    return null;
+
+    const { data } = await response.json();
+    if (!data?.accessToken || !data?.refreshToken) {
+      throw new Error("Missing tokens in session refresh response");
+    }
+    // A late refresh must never restore a logged-out session or overwrite a new login.
+    if (localStorage.getItem("bizinvite_refresh_token") !== refreshToken) return null;
+    this.setTokens(data.accessToken, data.refreshToken);
+    return data.accessToken;
+  }
+
+  private clearExpiredSession(token: string) {
+    if (this.getAccessToken() !== token) return;
+    for (const key of ["access_token", "refresh_token", "current_user_email", "current_org_id", "current_event_id"]) {
+      localStorage.removeItem(`bizinvite_${key}`);
+    }
   }
 
   public async request<T>(endpoint: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
@@ -115,11 +120,12 @@ class ApiClient {
       defaultHeaders["Content-Type"] = "application/json";
     }
 
-    const token = this.getAccessToken();
+    const anonymous = endpoint.startsWith("/api/v1/public/") || endpoint === "/api/v1/auth/login";
+    const token = anonymous ? null : this.getAccessToken();
     if (token) {
       defaultHeaders["Authorization"] = `Bearer ${token}`;
     }
-    if (typeof window !== "undefined") {
+    if (!anonymous && typeof window !== "undefined") {
       const orgId = localStorage.getItem("bizinvite_current_org_id");
       if (orgId) {
         defaultHeaders["X-Organization-Id"] = orgId;
@@ -148,12 +154,11 @@ class ApiClient {
             ...headers,
           },
         });
-      } else {
-        if (typeof window !== "undefined") {
-          localStorage.removeItem("bizinvite_access_token");
-          localStorage.removeItem("bizinvite_refresh_token");
-          localStorage.removeItem("bizinvite_current_user_email");
+        if (response.status === 401 && endpoint === "/api/v1/auth/me") {
+          this.clearExpiredSession(newToken);
         }
+      } else {
+        this.clearExpiredSession(token);
       }
     }
 

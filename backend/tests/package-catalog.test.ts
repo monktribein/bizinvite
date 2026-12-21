@@ -1,6 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Package, PackageVersion } from "../src/modules/billing/package.model";
+import { Package, PackageCategory, PackageVersion } from "../src/modules/billing/package.model";
 import { resetPackageSeedCache } from "../src/modules/billing/package.seed";
 import { app, createUser, login, setupTenant, useTestDatabase } from "./helpers";
 
@@ -24,6 +24,25 @@ describe("Package Catalog, Versioning & Feature Master (Phase 1)", () => {
     expect(codes).toContain("WED-05");
     expect(codes).toContain("PTY-01");
     expect(codes).not.toContain("WED-06");
+  });
+
+  it("loads public details, preserves the selected version at signup and rejects retired categories", async () => {
+    const catalog = await request(app).get("/api/v1/public/packages?category=PTY").expect(200);
+    const pkg = catalog.body.data[0];
+    const url = "/api/v1/public/packages/" + pkg.id;
+    const details = await request(app).get(url).expect(200);
+    expect(details.body.data.version.id).toBe(pkg.version.id);
+    expect(details.body.data.features).toEqual(expect.arrayContaining(pkg.features));
+
+    const form = { organizationName: "Test events", ownerName: "Test Owner", email: "test@events.test",
+      password: "Password123!", packageId: pkg.id };
+    const signup = await request(app).post("/api/v1/public/signup").send(form).expect(201);
+    expect(signup.body.data.subscription).toMatchObject({
+      status: "pending_payment", selectedPackageId: pkg.id, selectedPackageVersionId: pkg.version.id,
+    });
+    await PackageCategory.updateOne({ code: "PTY" }, { status: "inactive" });
+    await request(app).get(url).expect(404);
+    await request(app).post("/api/v1/public/signup").send({ ...form, email: "other@events.test" }).expect(404);
   });
 
   it("blocks non-Super-Admin from admin package endpoints (403)", async () => {

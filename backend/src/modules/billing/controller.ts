@@ -300,3 +300,34 @@ export async function exportCommercialReports(req: Request, res: Response) {
   res.setHeader("Content-Disposition", 'attachment; filename="aamantra-commercial-report.csv"');
   res.status(200).send(csv);
 }
+
+export async function listAdminOrganizations(req: Request, res: Response) {
+  sendSuccess(req, res, await reportsService.listAdminOrganizations());
+}
+
+export async function grantTestPlan(req: Request, res: Response) {
+  const orgId = parseId(req.params.orgId, "Organization");
+  const body = z
+    .object({
+      packageCode: z.string().trim().max(32).optional(),
+      testCredits: z.number().int().min(0).max(10000).optional(),
+      validityDays: z.number().int().min(1).max(365).optional(),
+    })
+    .parse(req.body ?? {});
+  sendSuccess(req, res, await reportsService.grantTestPlanToOrg(orgId, req.auth!.userId, body), {
+    message: "Test plan activated and credits granted",
+  });
+}
+
+export async function updateOrgFeatureOverrides(req: Request, res: Response) {
+  const orgId = parseId(req.params.orgId, "Organization");
+  const body = z
+    .object({
+      grantedFeatures: z.array(z.string()).optional(),
+      revokedFeatures: z.array(z.string()).optional(),
+    })
+    .parse(req.body);
+  sendSuccess(req, res, await reportsService.updateOrgFeatureOverrides(orgId, body), {
+    message: "Feature overrides updated",
+  });
+}
