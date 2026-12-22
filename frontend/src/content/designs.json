@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Crimson & Marigold",
+    "slug": "wedding-crimson-marigold",
+    "category": "wedding",
+    "bgColor": "#3b0a14",
+    "accentColor": "#9f1239",
+    "cardColor": "#fff8f0",
+    "borderColor": "#d97706"
+  },
+  {
+    "name": "Emerald & Champagne",
+    "slug": "wedding-emerald-champagne",
+    "category": "wedding",
+    "bgColor": "#062c22",
+    "accentColor": "#065f46",
+    "cardColor": "#faf9f5",
+    "borderColor": "#ca8a04"
+  },
+  {
+    "name": "Blush Rose & Brass",
+    "slug": "wedding-blush-brass",
+    "category": "wedding",
+    "bgColor": "#3f1d2b",
+    "accentColor": "#9d174d",
+    "cardColor": "#fff5f7",
+    "borderColor": "#b45309"
+  },
+  {
+    "name": "Executive Slate & Gold",
+    "slug": "corporate-executive-slate",
+    "category": "corporate",
+    "bgColor": "#0f172a",
+    "accentColor": "#1e3a8a",
+    "cardColor": "#ffffff",
+    "borderColor": "#c59d5f"
+  },
+  {
+    "name": "Midnight Navy & Silver",
+    "slug": "corporate-midnight-silver",
+    "category": "corporate",
+    "bgColor": "#111827",
+    "accentColor": "#0f172a",
+    "cardColor": "#f8fafc",
+    "borderColor": "#64748b"
+  },
+  {
+    "name": "Saffron & Sandalwood",
+    "slug": "spiritual-saffron-sandalwood",
+    "category": "spiritual",
+    "bgColor": "#431407",
+    "accentColor": "#c2410c",
+    "cardColor": "#fffaf0",
+    "borderColor": "#ea580c"
+  },
+  {
+    "name": "Sacred Lotus Cream",
+    "slug": "spiritual-lotus-cream",
+    "category": "spiritual",
+    "bgColor": "#3b170e",
+    "accentColor": "#9a3412",
+    "cardColor": "#fefce8",
+    "borderColor": "#d97706"
+  },
+  {
+    "name": "Royal Ivory & Gold",
+    "slug": "wedding-royal-ivory-gold",
+    "category": "wedding",
+    "bgColor": "#1f1916",
+    "accentColor": "#8c6239",
+    "cardColor": "#fcf9f2",
+    "borderColor": "#c59d5f"
+  },
+  {
+    "name": "Ivory Minimalist Summit",
+    "slug": "corporate-ivory-summit",
+    "category": "corporate",
+    "bgColor": "#1e293b",
+    "accentColor": "#334155",
+    "cardColor": "#fcfbf7",
+    "borderColor": "#94a3b8"
+  },
+  {
+    "name": "Temple Gold & Maroon",
+    "slug": "spiritual-temple-gold",
+    "category": "spiritual",
+    "bgColor": "#450a0a",
+    "accentColor": "#991b1b",
+    "cardColor": "#fffbeb",
+    "borderColor": "#ca8a04"
+  }
+]

@@ -1,74 +1,12 @@
-import React from "react";
 import Link from "next/link";
-import { SITE_CONTENT } from "@/content/site";
-
-export function SiteFooter() {
-  return (
-    <footer className="border-t border-[#c59d5f]/40 bg-[#3f0d18] text-[#f7efe1]">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-3">
-            <div className="font-[family-name:var(--font-cinzel)] text-lg font-bold tracking-wider text-[#c59d5f]">
-              {SITE_CONTENT.brand.name}
-            </div>
-            <p className="text-sm text-[#f7efe1]/80 leading-relaxed">{SITE_CONTENT.brand.tagline}</p>
-          </div>
-
-          <div>
-            <h3 className="font-[family-name:var(--font-cinzel)] text-xs font-semibold uppercase tracking-widest text-[#c59d5f] mb-3">
-              Platform
-            </h3>
-            <ul className="space-y-2 text-sm">
-              {SITE_CONTENT.nav.map((item) => (
-                <li key={item.href}>
-                  <Link href={item.href} className="text-[#f7efe1]/85 hover:text-[#c59d5f] transition">
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="font-[family-name:var(--font-cinzel)] text-xs font-semibold uppercase tracking-widest text-[#c59d5f] mb-3">
-              Legal
-            </h3>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link href="/privacy" className="text-[#f7efe1]/85 hover:text-[#c59d5f] transition">
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms" className="text-[#f7efe1]/85 hover:text-[#c59d5f] transition">
-                  Terms of Service
-                </Link>
-              </li>
-              <li>
-                <Link href="/login" className="text-[#f7efe1]/85 hover:text-[#c59d5f] transition">
-                  Organizer Login
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="font-[family-name:var(--font-cinzel)] text-xs font-semibold uppercase tracking-widest text-[#c59d5f] mb-3">
-              Contact
-            </h3>
-            <ul className="space-y-2 text-sm text-[#f7efe1]/80">
-              <li>{SITE_CONTENT.contact.email}</li>
-              <li>{SITE_CONTENT.contact.phone}</li>
-              <li>{SITE_CONTENT.contact.address}</li>
-              <li>{SITE_CONTENT.contact.hours}</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-10 border-t border-[#c59d5f]/20 pt-6 text-center text-xs text-[#f7efe1]/65">
-          {SITE_CONTENT.brand.copyright}
-        </div>
-      </div>
-    </footer>
-  );
+import {SITE_CONTENT} from "@/content/site";
+export function SiteFooter({hindi=false}:{hindi?:boolean}){
+const {contact,nav}=SITE_CONTENT;
+return <footer className="bg-[var(--deep)] text-white border-t border-white/15">
+<div className="w-[90%] max-w-7xl mx-auto py-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+<div><b className="text-xl">NimantranAI</b><p className="mt-3 text-white/75">© {new Date().getFullYear()} Bizwoke Nova™</p></div>
+<div className="grid gap-2"><b>{hindi?"सुविधाएँ":"Product"}</b>{nav.map((n,i)=><Link key={n.href} href={n.href}>{hindi?["विशेषताएँ","आयोजन","प्रक्रिया","प्लान","सवाल-जवाब","संपर्क"][i]:n.label}</Link>)}<Link href="/#templates">{hindi?"डिज़ाइन":"Templates"}</Link></div>
+<div className="flex flex-col gap-2"><b>{hindi?"जानकारी":"Resources"}</b><Link href="/login">{hindi?"लॉगिन":"Organizer login"}</Link><Link href="/privacy">{hindi?"गोपनीयता":"Privacy policy"}</Link><Link href="/terms">{hindi?"शर्तें":"Terms of service"}</Link></div>
+<div className="flex flex-col gap-2"><b>{hindi?"संपर्क":"Contact"}</b><a href={"mailto:"+contact.email}>{contact.email}</a><a href={"tel:"+contact.phone.replaceAll(" ","")}>{contact.phone}</a>{contact.address}<br/>{contact.hours}</div>
+</div></footer>
 }

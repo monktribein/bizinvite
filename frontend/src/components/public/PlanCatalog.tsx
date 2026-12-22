@@ -60,6 +60,8 @@ export default function PlanCatalog({
   const active = categories.find((c) => c.code === category) ?? categories[0];
   const packages =
     catalog.data?.packages.filter((p) => p.categoryCode === active?.code) ?? [];
+  const paid = packages.filter(p=>p.version.sellingPricePaise>0).sort((a,b)=>a.version.sellingPricePaise-b.version.sellingPricePaise);
+  const featured = paid.length>=3 ? paid.slice(0,3) : packages.slice(0,3);
   const retry = (reload: () => void) => (
     <p role="alert">
       {t("प्लान लोड नहीं हुआ।", "Unable to load plans.")}{" "}
@@ -136,6 +138,22 @@ export default function PlanCatalog({
       </dl>
     );
   }
+  const comparisonRows: [string,(p:PublicPackage)=>string][]=[
+[t("शुल्क","Price"),p=>price(p,hindi)],
+[t("भुगतान","Billing"),p=>cadence[p.version.billingType]],
+["GST",p=>p.version.gstPercent+"%"],
+[t("वैधता","Validity"),validity],
+[t("अतिथि","Guests"),p=>count(p.version.limits.maxGuestContacts)],
+[t("WhatsApp क्रेडिट","WhatsApp credits"),p=>count(p.version.limits.includedWhatsAppCredits)],
+[t("समारोह","Functions"),p=>count(p.version.limits.maxFunctions)],
+[t("आयोजन","Events"),p=>count(p.version.limits.maxEvents)],
+[t("आयोजक","Organizer logins"),p=>count(p.version.limits.maxOrganizerLogins)],
+[t("टीम","Team members"),p=>count(p.version.limits.maxTeamMembers)],
+[t("सहायता","Support"),p=>p.version.supportLevel],
+[t("सहायता घंटे","Support hours"),p=>count(p.version.limits.includedSupportHours??0)],
+[t("स्थल पर दिन","On-site days"),p=>count(p.version.limits.physicalExecutiveDays??0)],
+[t("सुविधाएँ","Included features"),p=>p.features.map(f=>f.name).join(", ")||"—"]
+];
   const pkg = detail.data;
   return (
     <div className={styles.catalog}>
@@ -164,8 +182,8 @@ export default function PlanCatalog({
             ))}
           </div>
           <div className={styles.grid}>
-            {packages.map((plan) => (
-              <article className={styles.card} key={plan.id}>
+            {featured.map((plan) => (
+              <article className={styles.card} data-recommended={plan.recommended} key={plan.id}>
                 <h3>{plan.name}</h3>
                 {plan.recommended && (
                   <small>{t("अनुशंसित", "Recommended")}</small>
@@ -198,6 +216,12 @@ export default function PlanCatalog({
               </article>
             ))}
           </div>
+          {compare && <div className={styles.scroll} role="region" aria-label={t("तुलना","Compare packages")} tabIndex={0}>
+<table><caption>{t("सभी प्लान","All plans")}</caption>
+<thead><tr><th scope="col">{t("सुविधा","Plan details")}</th>{packages.map(p=><th scope="col" key={p.id}><button className="underline" onClick={()=>setId(p.id)}>{p.name} →</button></th>)}</tr></thead>
+<tbody>{comparisonRows.map(([label,read])=><tr key={label}><th scope="row">{label}</th>{packages.map(p=><td key={p.id}>{read(p)}</td>)}</tr>)}</tbody></table></div>}
+{!compare && packages.length>featured.length&&<div className="mt-6 flex flex-wrap justify-center gap-4">{packages.filter(p=>!featured.includes(p)).map(p=><button className="underline" key={p.id} onClick={()=>setId(p.id)}>{p.name} · {price(p,hindi)} · {count(p.version.limits.maxGuestContacts)} {t("अतिथि","guests")}</button>)}</div>}
+<p className="mt-4 text-sm">{t("वैधता प्लान की अवधि है। अतिरिक्त WhatsApp क्रेडिट और अपग्रेड के लिए संपर्क करें।","Validity is the plan’s access period. For upgrade options and extra WhatsApp credit rates, ")}<Link className="underline" href="/contact">{t("संपर्क","contact us")}</Link>.</p>
           <p className="mt-3 text-xs">
             {t("लागू GST अतिरिक्त है।", "Applicable GST is extra.")}
           </p>

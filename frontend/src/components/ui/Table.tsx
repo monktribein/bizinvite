@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils/cn";
 
 export function Table({ className, children, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto border border-slate-200 rounded-lg">
+    <div className="w-full overflow-x-auto border border-[#e8dfd1] rounded-xl">
       <table className={cn("w-full text-left text-xs border-collapse", className)} {...props}>
         {children}
       </table>
@@ -13,7 +13,7 @@ export function Table({ className, children, ...props }: React.TableHTMLAttribut
 
 export function TableHeader({ className, children, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <thead className={cn("bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold tracking-wider", className)} {...props}>
+    <thead className={cn("bg-[#FBF7EF] border-b border-[#e8dfd1] text-[#574f55] uppercase font-semibold tracking-wider", className)} {...props}>
       {children}
     </thead>
   );
@@ -21,7 +21,7 @@ export function TableHeader({ className, children, ...props }: React.HTMLAttribu
 
 export function TableBody({ className, children, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tbody className={cn("divide-y divide-slate-100 bg-white", className)} {...props}>
+    <tbody className={cn("divide-y divide-[#f0e9dd] bg-white", className)} {...props}>
       {children}
     </tbody>
   );
@@ -29,7 +29,7 @@ export function TableBody({ className, children, ...props }: React.HTMLAttribute
 
 export function TableRow({ className, children, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
-    <tr className={cn("hover:bg-slate-50/80 transition-colors", className)} {...props}>
+    <tr className={cn("hover:bg-[#FBF7EF]/60 transition-colors", className)} {...props}>
       {children}
     </tr>
   );

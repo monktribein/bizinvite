@@ -87,7 +87,9 @@ export function CardGalleryEditor({
         if (savedCard?.templateId && list.some((t) => t.id === savedCard.templateId)) {
           setSelectedId(savedCard.templateId);
         } else if (list.length > 0) {
-          setSelectedId(list[0].id);
+          let preferred: string | null = null;
+          try { preferred = sessionStorage.getItem("nimantran.design"); } catch { /* Storage disabled */ }
+          setSelectedId((list.find(item => item.slug === preferred) ?? list[0]).id);
         }
         if (savedCard?.language) setLanguage(savedCard.language);
         if (savedCard?.personalizeName !== undefined) setPersonalizeName(savedCard.personalizeName);

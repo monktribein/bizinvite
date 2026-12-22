@@ -20,11 +20,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, isLoading, router]);
 
   if (isLoading || !isAuthenticated) {
-    return <PageLoader label="Loading Aamantra..." />;
+    return <PageLoader label="Loading NimantranAI..." />;
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
+    <div className="flex min-h-screen bg-[#FBF7EF]/60 font-sans text-[#252126] antialiased">
       <Sidebar isOpen={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)} />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />

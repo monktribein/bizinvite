@@ -4,7 +4,10 @@ import { cn } from "@/lib/utils/cn";
 export function Card({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden", className)}
+      className={cn(
+        "bg-white rounded-2xl border border-[#e8dfd1] shadow-[0_10px_28px_-14px_rgba(66,9,29,0.1)] overflow-hidden",
+        className
+      )}
       {...props}
     >
       {children}
@@ -21,11 +24,11 @@ export function CardHeader({
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { title?: React.ReactNode; subtitle?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className={cn("px-6 py-4 border-b border-slate-100 flex items-center justify-between", className)} {...props}>
+    <div className={cn("px-6 py-4 border-b border-[#f0e9dd] flex items-center justify-between", className)} {...props}>
       {title || subtitle ? (
         <div>
-          {title && <h3 className="text-sm font-semibold text-slate-900">{title}</h3>}
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          {title && <h3 className="text-sm font-semibold text-[#252126]">{title}</h3>}
+          {subtitle && <p className="text-xs text-[#6a6168] mt-0.5">{subtitle}</p>}
         </div>
       ) : (
         children

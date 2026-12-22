@@ -11,13 +11,13 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", isLoading, children, disabled, ...props }, ref) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+      "inline-flex items-center justify-center font-medium rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#780B2C] disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
 
     const variantStyles = {
-      primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm border border-transparent",
-      secondary: "bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200",
-      outline: "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shadow-sm",
-      ghost: "text-slate-600 hover:text-slate-900 hover:bg-slate-100",
+      primary: "bg-[#780B2C] text-white hover:bg-[#5E0822] shadow-sm border border-transparent",
+      secondary: "bg-[#FBF7EF] text-[#252126] hover:bg-[#f2e8d9] border border-[#e5ddd0]",
+      outline: "border border-[#d9cfc1] bg-white text-[#252126] hover:bg-[#FBF7EF] shadow-xs",
+      ghost: "text-[#574f55] hover:text-[#252126] hover:bg-[#FBF7EF]",
       danger: "bg-rose-600 text-white hover:bg-rose-700 shadow-sm border border-transparent",
     };
 

@@ -176,3 +176,13 @@
   padding: 0.8rem;
   border-radius: 50px;
 }
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px;margin-top:34px}
+.card{padding:32px 20px;background:white;border:1px solid #eaded6;border-radius:20px}
+.card[data-recommended=true]{border:2px solid var(--wine);box-shadow:var(--glow)}
+.card[data-recommended=true] button{background:var(--wine);color:white}
+.scroll{overflow:auto;margin:36px auto 0;border-radius:16px;background:white}
+.scroll table{width:100%;text-align:left;font-size:14px}
+.scroll caption{font-weight:700;padding:18px}
+.scroll :is(th,td){min-width:155px;padding:14px;vertical-align:top;border-bottom:1px solid #eee}
+.scroll th{color:var(--wine);background:#fcf8f6}
+.scroll tr>:first-child{position:sticky;left:0;min-width:110px}

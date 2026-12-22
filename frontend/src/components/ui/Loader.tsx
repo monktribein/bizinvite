@@ -9,7 +9,7 @@ export function Spinner({ className = "w-10 h-10" }: { className?: string }) {
     <div
       role="status"
       aria-label="Loading"
-      className={`${className} rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin`}
+      className={`${className} rounded-full border-4 border-[#f3e5e9] border-t-[#780B2C] animate-spin`}
     />
   );
 }
@@ -17,10 +17,10 @@ export function Spinner({ className = "w-10 h-10" }: { className?: string }) {
 // Full-screen loader used while the app or a whole page is loading
 export function PageLoader({ label = "Loading..." }: { label?: string }) {
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-slate-50">
+    <div className="flex min-h-screen w-full items-center justify-center bg-[#FBF7EF]">
       <div className="flex flex-col items-center gap-3">
         <Spinner />
-        <p className="text-xs font-semibold text-slate-500 tracking-wider uppercase">{label}</p>
+        <p className="text-xs font-semibold text-[#6a6168] tracking-wider uppercase">{label}</p>
       </div>
     </div>
   );

@@ -26,13 +26,13 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#fcf9f2] px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-[#c59d5f]/50 bg-white p-8 shadow-sm space-y-5">
+    <div className="min-h-screen flex items-center justify-center bg-[#FBF7EF] px-4 py-12 text-[#252126]">
+      <div className="w-full max-w-md rounded-2xl border border-[#C5A059]/40 bg-white p-8 shadow-[0_16px_44px_-16px_rgba(66,9,29,0.16)] space-y-5">
         <div className="text-center space-y-1">
-          <h1 className="font-[family-name:var(--font-cinzel)] text-2xl font-bold text-[#5c1624]">
+          <h1 className="font-[family-name:var(--display)] text-3xl font-semibold text-[#42091D]">
             Forgot Password
           </h1>
-          <p className="text-sm text-slate-600">Enter your work email to receive a password reset link.</p>
+          <p className="text-sm text-[#6a6168]">Enter your work email to receive a password reset link.</p>
         </div>
 
         {error && (
@@ -73,16 +73,16 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#5c1624] py-2.5 text-sm font-semibold text-white hover:bg-[#3f0d18] transition disabled:opacity-60"
+              className="w-full rounded-xl bg-[#780B2C] py-2.5 text-sm font-semibold text-white hover:bg-[#5E0822] transition disabled:opacity-60"
             >
               {submitting ? "Sending..." : "Send Reset Link"}
             </button>
           </form>
         )}
 
-        <p className="text-center text-xs text-slate-600">
+        <p className="text-center text-xs text-[#6a6168]">
           Remembered your password?{" "}
-          <Link href="/login" className="font-semibold text-[#5c1624] underline">
+          <Link href="/login" className="font-semibold text-[#780B2C] underline">
             Back to Login
           </Link>
         </p>

@@ -1,153 +1,35 @@
 "use client";
-import { useState, useRef } from "react";
+import {useState} from "react";
+import Image from "next/image";
 import Link from "next/link";
-import {
-  ChevronRight,
-  Menu,
-  X,
-  Heart,
-  Gift,
-  Building2,
-  Landmark,
-  Mail,
-  QrCode,
-  Bell,
-  Users,
-  ChartNoAxesCombined,
-  ShieldCheck,
-  Flower2,
-  Laptop,
-  ImageIcon,
-  MessageCircle,
-  CheckCircle,
-  Check,
-  SquarePen,
-  PartyPopper,
-  Settings,
-  Clock,
-  Star,
-  CalendarDays,
-  ClipboardCheck,
-  Play,
-} from "lucide-react";
+import {ArrowRight,ArrowUpRight,Check,CheckCheck,CirclePlay,MessageCircle,Users,QrCode,Bell,Flower,ShieldCheck} from "lucide-react";
+import {SiteHeader,categories} from "@/components/public/SiteHeader";
+import {SiteFooter} from "@/components/public/SiteFooter";
+import Gallery from "@/components/public/Gallery";
 import PlanCatalog from "@/components/public/PlanCatalog";
+import {useAuth} from "@/lib/auth/context";
 import "./home.css";
 
-export default function Home() {
-  const [hindi, setHindi] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [answered, setAnswered] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const t = (hi: string, en: string) => (hindi ? hi : en);
-  function preview(i: number) {
-    setIndex(i);
-    setAnswered(false);
-    dialog.current?.showModal();
-  }
-  const occasions = [
-    [
-      Heart,
-      "विवाह",
-      "Wedding",
-      "परिवारों के लिए",
-      "For families",
-      "शुभ विवाह",
-      "Wedding reception",
-      t("विवाह समारोह", "Wedding events"),
-      t(
-        "व्यक्तिगत निमंत्रण|WhatsApp संदेश|विवाह के कार्यक्रम|परिवार अनुसार सूची|उपस्थिति की पुष्टि|तय समय पर रिमाइंडर|QR प्रवेश पास",
-        "Personal invitations|WhatsApp delivery|Wedding functions|Family guest lists|RSVP tracking|Event reminders|QR guest passes",
-      ),
-      t(
-        "विवाह, सगाई और पारिवारिक समारोह",
-        "Weddings, engagements & family celebrations",
-      ),
-    ],
-    [
-      Gift,
-      "उत्सव",
-      "Celebrations",
-      "सामाजिक आयोजनों के लिए",
-      "For communities",
-      "जन्मदिन समारोह",
-      "Birthday celebration",
-      t("उत्सव और पार्टियाँ", "Celebrations & parties"),
-      t(
-        "जन्मदिन|वर्षगांठ|सगाई|पारिवारिक समारोह|WhatsApp निमंत्रण|अतिथि की पुष्टि|स्वचालित रिमाइंडर",
-        "Birthday invitations|Anniversaries|Engagements|Family gatherings|WhatsApp invites|Guest confirmation|Auto reminders",
-      ),
-      t(
-        "जन्मदिन, वर्षगांठ और खास अवसर",
-        "Birthdays, anniversaries & special gatherings",
-      ),
-    ],
-    [
-      Building2,
-      "कॉर्पोरेट आयोजन",
-      "Corporate Events",
-      "व्यवसायों के लिए",
-      "For businesses",
-      "वार्षिक सम्मेलन",
-      "Annual conference",
-      t("कॉर्पोरेट आयोजन", "Corporate events"),
-      t(
-        "व्यावसायिक निमंत्रण|सम्मेलन और सेमिनार|प्रदर्शनी|अतिथि सूची|RSVP प्रबंधन|तय समय पर संदेश|QR चेक-इन",
-        "Corporate invitations|Conferences|Exhibitions|Guest lists|RSVP management|Scheduled messages|QR check-in",
-      ),
-      t("सम्मेलन, सेमिनार और प्रदर्शनियाँ", "Conferences, seminars & exhibitions"),
-    ],
-    [
-      Landmark,
-      "धार्मिक आयोजन",
-      "Spiritual Events",
-      "धार्मिक संस्थाओं के लिए",
-      "For spiritual groups",
-      "सत्संग",
-      "Spiritual gathering",
-      t("धार्मिक एवं आध्यात्मिक आयोजन", "Spiritual & religious events"),
-      t(
-        "कथा और सत्संग|धार्मिक अनुष्ठान|आध्यात्मिक सभा|त्योहार के निमंत्रण|श्रद्धालु सूची|WhatsApp रिमाइंडर|समय और स्थान",
-        "Katha & satsang|Religious functions|Spiritual gatherings|Festival invitations|Devotee lists|WhatsApp reminders|Venue details",
-      ),
-      t("कथा, सत्संग और धार्मिक उत्सव", "Katha, satsang & religious festivals"),
-    ],
-  ] as const;
-  const features = [
-    [Mail, t("व्यक्तिगत निमंत्रण", "Personalized invitations")],
-    [Users, t("अतिथि प्रबंधन", "Smart guest management")],
-    [MessageCircle, t("WhatsApp संदेश", "Automated WhatsApp messages")],
-    [ClipboardCheck, t("आसान RSVP प्रबंधन", "Easy RSVP management")],
-    [QrCode, t("QR चेक-इन", "QR-based check-in")],
-    [ChartNoAxesCombined, t("आयोजन डैशबोर्ड", "Event dashboard")],
-    [CalendarDays, t("एक से अधिक आयोजन", "Multi-event management")],
-    [ShieldCheck, t("प्रवेश सत्यापन", "Guest pass verification")],
-  ] as const;
-  const steps = [
-    [CalendarDays, t("आयोजन चुनें", "Choose your event")],
-    [SquarePen, t("जानकारी जोड़ें", "Add event details")],
-    [ImageIcon, t("निमंत्रण तैयार करें", "Prepare your invitation")],
-    [Users, t("अतिथि सूची जोड़ें", "Import your guests")],
-    [MessageCircle, t("WhatsApp पर भेजें", "Send via WhatsApp")],
-    [CheckCircle, t("उपस्थिति देखें", "Track RSVPs & attendance")],
-    [PartyPopper, t("स्वागत करें", "Welcome your guests")],
-  ] as const;
-  const platform = [
-    [ClipboardCheck, t("डिजिटल निमंत्रण", "Digital invitations")],
-    [MessageCircle, t("WhatsApp संदेश", "WhatsApp integration")],
-    [Users, t("अतिथि समूह", "Guest groups")],
-    [ChartNoAxesCombined, t("आयोजन विश्लेषण", "Event analytics")],
-    [Settings, t("आयोजन सेटिंग", "Event settings")],
-    [Bell, t("रिमाइंडर", "Scheduled reminders")],
-  ] as const;
-  const benefits = [
-    [Laptop, t("सरल आयोजन प्रबंधन", "Organize events easily")],
-    [Users, t("अतिथियों से जुड़े रहें", "Keep guests informed")],
-    [Clock, t("समय बचाएं", "Save time with reminders")],
-    [ChartNoAxesCombined, t("जवाब के अनुसार योजना बनाएं", "Plan around RSVPs")],
-    [Star, t("व्यक्तिगत स्वागत", "Personalize each welcome")],
-    [Settings, t("हर आयोजन के अनुरूप", "Adapt to any occasion")],
-  ] as const;
+function GuestDemo({hindi}:{hindi:boolean}){
+const [step,setStep]=useState(0);
+const [reply,setReply]=useState("");
+const t=(hi:string,en:string)=>hindi?hi:en;
+return <section className="band split" id="demo">
+<div><small>{t("इंटरैक्टिव डेमो","Interactive demo")}</small>
+<h2>{t("अतिथि का अनुभव","See what your guests see")}</h2>
+<p>{t("निमंत्रण खोलें, जवाब दें और नमूना पास देखें। कोई जवाब भेजा नहीं जाएगा।","Open the invitation, try an RSVP and view a sample entry pass. Your reply stays in this demo.")}</p>
+<div className="chips">{[t("निमंत्रण","Invitation"),"RSVP",t("पास","Guest pass")].map((name,i)=><button key={name} aria-pressed={step===i} onClick={()=>setStep(i)}>{name}</button>)}</div></div>
+<div className="phone"><div key={step}>
+<Flower size={40} strokeWidth={1.25}/>
+{step===0?<><small>{t("शुभ विवाह","Together with their families")}</small><h3>{t("आरव और मीरा","Aarav & Meera")}</h3><p>{t("१४ फ़रवरी २०२७ · जयपुर","14 February 2027 · Jaipur")}</p><button className="solidBtn" onClick={()=>setStep(1)}>{t("जवाब दें","Respond to invitation")}</button></>:step===1?<><h3>{t("क्या आप आएंगे?","Will you join us?")}</h3>
+{[t("हाँ","I’ll attend"),t("नहीं","I can’t make it")].map((label,i)=><button key={label} className="outlineBtn" aria-pressed={reply===String(i)} onClick={()=>{setReply(String(i));if(!i)setStep(2)}}>{label}</button>)}
+{reply==="1"&&<p role="status">{t("आपके जवाब के लिए धन्यवाद","Thank you for letting us know.")}</p>}</>:<><h3>{t("नमूना पास","Sample pass")}</h3><QrCode size={94}/><b>{t("आरव और मीरा","Aarav & Meera")}</b><p>{t("प्रवेश के लिए मान्य नहीं","Demo only · Invalid for entry")}</p></>}
+</div></div></section>
+}
+export default function Home(){
+const [hindi,setHindi]=useState(false);
+const {isAuthenticated}=useAuth();
+const t=(hi:string,en:string)=>hindi?hi:en;
   const faq = [
     [
       t("NimantranAI क्या है?", "What is NimantranAI?"),
@@ -195,366 +77,44 @@ export default function Home() {
       ),
     ],
   ];
-  const pricingHref = hindi ? "/pricing?lang=hi" : "/pricing";
-  const links = [
-    ["#home", t("होम", "Home")],
-    ["#about", t("परिचय", "About Us")],
-    ...occasions.map(([, h, e], i) => ["#event" + i, t(h, e)]),
-    ["#features", t("विशेषताएँ", "Features")],
-    [pricingHref, t("प्लान", "Pricing")],
-    ["/contact", t("संपर्क", "Contact Us")],
-  ];
-  const signup = (
-    <Link href="/signup" className="primary">
-      {t("आयोजन बनाएं", "Create Your Event")}
-      <ChevronRight />
-    </Link>
-  );
-  const checklist = (s: string) => (
-    <ul>
-      {s.split("|").map((line) => (
-        <li key={line}>
-          <Check />
-          {line}
-        </li>
-      ))}
-    </ul>
-  );
-  return (
-    <div className="nim" id="home" lang={hindi ? "hi" : "en"}>
-      <header>
-        <div className="bar">
-          <a className="brand" href="#home" aria-label="NimantranAI.in" />
-          <nav className={menu ? "open" : ""}>
-            {links.map(([url, label]) => (
-              <Link key={url} href={url} onClick={() => setMenu(false)}>
-                {label}
-              </Link>
-            ))}
-          </nav>
-          <div className="lang">
-            {[false, true].map((hi) => (
-              <button
-                key={String(hi)}
-                lang={hi ? "hi" : "en"}
-                aria-pressed={hi === hindi}
-                onClick={() => setHindi(hi)}
-              >
-                {hi ? "हिंदी" : "English"}
-              </button>
-            ))}
-          </div>
-          <Link className="outline" href="/login">
-            {t("लॉग इन", "Login")}
-          </Link>
-          <Link className="primary" href="/signup">
-            {t("शुरू करें", "Get Started")}
-          </Link>
-          <button
-            className="toggle"
-            aria-label={t("मेन्यू", "Menu")}
-            aria-expanded={menu}
-            onClick={() => setMenu(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
-        </div>
-      </header>
-      <main>
-        <section className="hero">
-          <div className="copy">
-            <div className="eyebrow">
-              {t(
-                "आयोजन संचार एवं अतिथि प्रबंधन प्लेटफ़ॉर्म",
-                "Intelligent event communication & guest management platform",
-              )}
-            </div>
-            <div className="line">✧❖✧</div>
-            <h1>
-              {t("हर निमंत्रण,", "Every invitation")}
-              <br />
-              {t("हर अतिथि के लिए", "deserves a special")}
-              <br />
-              {t("एक खास अनुभव।", "experience.")}
-            </h1>
-            <p>
-              {t(
-                "व्यक्तिगत निमंत्रण से लेकर अतिथियों के जवाब और रिमाइंडर तक, NimantranAI के साथ हर आयोजन को खास बनाएं।",
-                "From sending personalized invitations to managing guest responses and event reminders, NimantranAI makes every celebration easier to organize and every guest feel special.",
-              )}
-            </p>
-            <p>
-              {t(
-                "एक ही जगह पर निमंत्रण बनाएं, WhatsApp पर भेजें, RSVP देखें और अतिथियों के स्वागत की तैयारी करें।",
-                "Create invitations, connect with guests on WhatsApp, manage RSVPs and coordinate check-in, all in one place.",
-              )}
-            </p>
-            <div className="actions">
-              {signup}
-              <a className="outline" href="#guide">
-                {t("कैसे काम करता है", "Explore How It Works")}
-                <Play />
-              </a>
-            </div>
-            <em>
-              {t("एक प्लेटफ़ॉर्म। हर अवसर।", "One Platform. Every Occasion.")}
-            </em>
-          </div>
-          <button
-            className="art"
-            aria-label={t("नमूना निमंत्रण खोलें", "Preview sample invitation")}
-            onClick={() => preview(0)}
-          />
-        </section>
-        <div className="wrap">
-          <section id="events">
-            <h2>
-              {t(
-                "हर अवसर के लिए एक स्मार्ट प्लेटफ़ॉर्म",
-                "Every occasion. One intelligent platform.",
-              )}
-            </h2>
-            <div className="four tiles">
-              {occasions.map(([Icon, , , , , , , label, list], i) => (
-                <article id={"event" + i} key={i}>
-                  <div
-                    style={{
-                      backgroundImage: "url(/nimantran/tile" + i + ".webp)",
-                    }}
-                  />
-                  <div>
-                    <button onClick={() => preview(i)}>
-                      <Icon />
-                      {label}
-                    </button>
-                    {checklist(list)}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-          <section id="features">
-            <h2>
-              {t(
-                "निमंत्रण से स्वागत तक, हर अतिथि का विशेष ध्यान",
-                "More than invitations. A complete guest experience.",
-              )}
-            </h2>
-            <div className="features">
-              {features.map(([Icon, label]) => (
-                <div key={label}>
-                  <Icon />
-                  {label}
-                </div>
-              ))}
-            </div>
-          </section>
-          <section id="guide">
-            <h2>
-              {t(
-                "आयोजन कैसे करें",
-                "How it works — Create, invite, manage, celebrate",
-              )}
-            </h2>
-            <ol>
-              {steps.map(([Icon, label], i) => (
-                <li key={label}>
-                  <b>{i + 1}</b>
-                  <Icon />
-                  {label}
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section id="about">
-            <h3>
-              {t(
-                "आयोजन प्रबंधन के लिए एक संपूर्ण प्लेटफ़ॉर्म",
-                "A powerful platform for seamless event management",
-              )}
-            </h3>
-            {platform.map(([Icon, label]) => (
-              <div key={label}>
-                <Icon />
-                {label}
-              </div>
-            ))}
-          </section>
-          <section className="solutions">
-            <div>
-              <h2>{t("हर ज़रूरत के लिए समाधान", "Solutions for every need")}</h2>
-              <div className="four scenes">
-                {[0, 2, 3, 1].map((i) => (
-                  <button key={i} onClick={() => preview(i)}>
-                    <span
-                      style={{
-                        backgroundImage: "url(/nimantran/scene" + i + ".webp)",
-                      }}
-                    />
-                    <strong>{t(occasions[i][3], occasions[i][4])}</strong>
-                    {occasions[i][9]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="guest">
-              <button
-                aria-label={t("नमूना देखें", "View example")}
-                onClick={() => preview(0)}
-              />
-              <div>
-                <h3>
-                  {t("अतिथियों के लिए सरल अनुभव", "A smart guest experience")}
-                </h3>
-                {checklist(
-                  t(
-                    "डिजिटल निमंत्रण पाएं|मोबाइल से जवाब दें|WhatsApp रिमाइंडर पाएं|स्थान और समय देखें|QR पास से प्रवेश करें",
-                    "Receive digital invitations|RSVP from your phone|Get WhatsApp reminders|Check event details and venue|Show your QR pass at entry",
-                  ),
-                )}
-              </div>
-            </div>
-          </section>
-          <section id="pricing">
-            <h2>
-              {t(
-                "हर आयोजन के लिए सुविधाजनक प्लान",
-                "Simple & flexible plans for every event",
-              )}
-            </h2>
-            <PlanCatalog hindi={hindi} />
-            <Link href={pricingHref}>
-              {t("सभी प्लान की तुलना करें", "Compare available plans")} →
-            </Link>
-          </section>
-          <section>
-            <h2>{t("आपके लिए मुख्य लाभ", "Key benefits for you")}</h2>
-            <div className="benefits">
-              {benefits.map(([Icon, label]) => (
-                <div key={label}>
-                  <Icon />
-                  {label}
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="cta">
-            <Flower2 />
-            <div>
-              <h3>
-                {t(
-                  "अपने अगले आयोजन के लिए तैयार हैं?",
-                  "Ready to create your next memorable event?",
-                )}
-              </h3>
-              {t(
-                "NimantranAI के साथ हर अतिथि का स्वागत खास बनाएं।",
-                "Bring guests closer and make every invitation special with NimantranAI.",
-              )}
-            </div>
-            {signup}
-            <Flower2 />
-          </section>
-          <section id="faq">
-            <h2>{t("अक्सर पूछे जाने वाले सवाल", "Frequently asked questions")}</h2>
-            <div>
-              {faq.map(([q, a]) => (
-                <details key={q}>
-                  <summary>{q}</summary>
-                  <p>{a}</p>
-                </details>
-              ))}
-            </div>
-          </section>
-        </div>
-      </main>
-      <footer>
-        <div className="wrap">
-          <div className="bottom">
-            <div>
-              <strong>NimantranAI™</strong>
-              <em>निमंत्रण AI</em>
-              {t(
-                "आयोजन संचार एवं अतिथि प्रबंधन",
-                "Event communication & guest management",
-              )}
-            </div>
-            {[
-              [
-                t("त्वरित लिंक", "Quick links"),
-                [...links.slice(0, 2), ...links.slice(6, 8)],
-              ],
-              [t("आयोजन", "Event categories"), links.slice(2, 6)],
-              [
-                t("सहायता", "Support"),
-                [
-                  ["#guide", t("कैसे काम करता है", "How it works")],
-                  ["#faq", t("सवाल-जवाब", "FAQs")],
-                  links[8],
-                ],
-              ],
-              [
-                t("कानूनी जानकारी", "Legal"),
-                [
-                  ["/privacy", t("गोपनीयता नीति", "Privacy policy")],
-                  ["/terms", t("नियम और शर्तें", "Terms & conditions")],
-                ],
-              ],
-            ].map(([title, items]) => (
-              <div key={String(title)}>
-                <b>{String(title)}</b>
-                {(items as string[][]).map(([url, label]) => (
-                  <Link key={url} href={url}>
-                    {label}
-                  </Link>
-                ))}
-              </div>
-            ))}
-          </div>
-          <small>© {new Date().getFullYear()} NimantranAI.in</small>
-        </div>
-      </footer>
-      <dialog ref={dialog} aria-labelledby="sample">
-        <button
-          className="close"
-          onClick={() => dialog.current?.close()}
-          aria-label={t("बंद करें", "Close")}
-        >
-          <X />
-        </button>
-        <p>{t("नमूना निमंत्रण", "Sample invitation")}</p>
-        <div className="four">
-          {occasions.map(([Icon, h, e], i) => (
-            <button
-              key={e}
-              aria-label={t(h, e)}
-              aria-pressed={index === i}
-              onClick={() => {
-                setIndex(i);
-                setAnswered(false);
-              }}
-            >
-              <Icon />
-            </button>
-          ))}
-        </div>
-        <div
-          className="photo"
-          style={{ backgroundImage: "url(/nimantran/scene" + index + ".webp)" }}
-        />
-        <h3 id="sample">{t(occasions[index][5], occasions[index][6])}</h3>
-        <p>{t("आप सादर आमंत्रित हैं।", "You are warmly invited.")}</p>
-        {answered ? (
-          <p role="status">
-            <CheckCircle />
-            {t("धन्यवाद! यह केवल डेमो है।", "Thank you! This is a demo only.")}
-          </p>
-        ) : (
-          <button className="primary" onClick={() => setAnswered(true)}>
-            {t("डेमो RSVP करें", "Try demo RSVP")}
-          </button>
-        )}
-      </dialog>
-    </div>
-  );
+const create=<Link className="solidBtn" href={isAuthenticated?"/dashboard/events":"/signup"}>{t("आयोजन बनाएं","Create your event")} <ArrowRight size={18}/></Link>
+const events=hindi?["विवाह","उत्सव","कॉर्पोरेट आयोजन","धार्मिक आयोजन"]:["Weddings","Celebrations","Corporate events","Spiritual events"];
+const steps=hindi?["आयोजन और तारीख चुनें","निमंत्रण सजाएं","अतिथियों को भेजें","जवाब देखें और स्वागत करें"]:["Set your date and venue","Personalize your invitation","Import and invite guests","Track replies and check in"];
+return <div className="nim" lang={hindi?"hi":"en"} id="home">
+<SiteHeader hindi={hindi} toggle={()=>setHindi(!hindi)}/>
+<main>
+<div className="ivory"><section className="band hero">
+<div>
+<small><Flower size={19}/>{t("आयोजन का आधुनिक तरीका","The modern way to celebrate")}</small>
+<h1>{t("सुंदर निमंत्रण।","Beautiful invitations.")}<br/><em>{t("सहज आयोजन।","Effortless celebrations.")}</em></h1>
+<p>{t("व्यक्तिगत निमंत्रण बनाएं, WhatsApp पर भेजें, जवाब देखें और हर अतिथि का स्वागत करें।","Create personal invitations, connect on WhatsApp, track RSVPs and welcome every guest in one place.")}</p>
+<div className="actions">{create}<a className="outlineBtn" href="#demo"><CirclePlay size={20}/>{t("डेमो देखें","Try the demo")}</a></div>
+<div className="perks"><Check/>{t("निःशुल्क शुरुआत","Free plan available")}<Check/>{t("कार्ड ज़रूरी नहीं","No card needed to sign up")}</div>
+</div>
+<figure><Image unoptimized priority src="/nimantran/hero.webp" alt={t("निमंत्रण और डैशबोर्ड का उदाहरण","Example invitation, WhatsApp message, RSVP and event dashboard")} width={614} height={329}/>
+<figcaption><MessageCircle/><div>WhatsApp <CheckCheck size={16}/><span>{t("निमंत्रण भेजा गया · डेमो","Invitation delivered · Demo")}</span></div></figcaption></figure>
+</section></div>
+<section id="events" className="band">
+<h2>{t("अपना अवसर चुनें","Choose your occasion")}</h2>
+<div className="occasions">{events.map((name,i)=><Link key={name} id={"event"+i} href={"/events?type="+categories[i]}><Image unoptimized fill src={"/nimantran/tile"+i+".webp"} alt=""/><span>{name}<ArrowUpRight/></span></Link>)}</div>
+</section>
+<div className="ivory"><Gallery hindi={hindi}/></div>
+<section className="band" id="features"><h2>{t("आयोजन की हर ज़रूरत","Everything your event needs")}</h2>
+<div className="bento">{([
+[MessageCircle,"WhatsApp",t("व्यक्तिगत संदेश भेजें और डिलीवरी की स्थिति देखें।","Send personal invitations and see delivery updates as they arrive.")],
+[Users,t("अतिथि समूह","Guest groups"),t("परिवार और दोस्तों की सूची बनाएं।","Import contacts and group families together.")],
+[Bell,t("रिमाइंडर","Scheduled reminders"),t("समय पर याद दिलाएं।","Schedule a follow-up before the big day.")],
+[QrCode,t("QR प्रवेश","QR check-in"),t("पास स्कैन करें और उपस्थिति देखें।","Scan each guest’s pass and keep a record of arrivals.")]
+] as const).map(([Icon,title,body])=><article key={title}><Icon/><h3>{title}</h3><p>{body}</p></article>)}</div></section>
+<div className="dark"><section className="band" id="guide"><h2>{t("कैसे काम करता है","How it works")}</h2><ol>{steps.map((s,i)=><li key={s}><b>0{i+1}</b>{s}</li>)}</ol></section></div>
+<GuestDemo hindi={hindi}/>
+<div className="ivory"><section className="band split" id="overview"><div><small>{t("आयोजक","For organizers")}</small><h2>{t("एक नज़र में आयोजन","Your event at a glance")}</h2><p>{t("जानें कौन आ रहा है और किसे रिमाइंडर भेजना है।","See who’s coming and who still needs a reminder before you finalize the guest list.")}</p></div>
+<article className="metrics"><b>{t("विवाह · नमूना आँकड़े","Wedding overview · Sample data")}</b><div>{[350,248,82,20].map((n,i)=><div key={n}><strong>{n}</strong>{(hindi?["अतिथि","आएंगे","बाकी","नहीं आएंगे"]:["Guests","Attending","Pending","Declined"])[i]}</div>)}</div><div className="bar"/></article></section></div>
+<section className="band" id="pricing"><h2>{t("अपना प्लान चुनें","Choose your plan")}</h2><PlanCatalog hindi={hindi}/><Link className="outlineBtn" href={hindi?"/pricing?lang=hi":"/pricing"}>{t("सभी प्लान देखें","Compare all plans")} →</Link></section>
+<div className="ivory" id="about"><section className="band" id="faq"><ShieldCheck className="mx-auto mb-4"/><h2>{t("अक्सर पूछे जाने वाले सवाल","Frequently asked questions")}</h2>
+{[...faq,[t("डेटा की जानकारी कहाँ मिलेगी?","How is guest information handled?"),t("हमारी गोपनीयता नीति पढ़ें।","Read how we handle contact details and event information.")]].map(([q,a],i)=><details key={q}><summary>{q}</summary><p>{a} {i===faq.length&&<Link className="underline" href="/privacy">{t("गोपनीयता नीति","Privacy policy")}</Link>}</p></details>)}</section></div>
+<div className="dark"><section className="band ending"><Flower className="mx-auto mb-5"/><h2>{t("शुरुआत एक निमंत्रण से करें","Start with an invitation")}</h2>{create}</section></div>
+</main>
+<SiteFooter hindi={hindi}/>
+</div>
 }
