@@ -188,7 +188,7 @@ export default function GuestSelfServicePage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
         <div className="max-w-md w-full bg-white rounded-2xl shadow p-6 text-center space-y-2">
-          <h1 className="text-lg font-semibold text-slate-900">Aamantra™</h1>
+          <h1 className="text-lg font-semibold text-slate-900">NimantranAI</h1>
           <p className="text-sm text-rose-600">{error}</p>
         </div>
       </div>

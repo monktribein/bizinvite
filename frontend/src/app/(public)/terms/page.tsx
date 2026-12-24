@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Aamantra™",
-  description: "Placeholder Terms of Service for Aamantra™.",
+  title: "Terms of Service — NimantranAI",
+  description: "Placeholder Terms of Service for NimantranAI.",
 };
 
 export default function TermsPage() {

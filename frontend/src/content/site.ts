@@ -1,5 +1,5 @@
 /**
- * Central editable content file for the Aamantra™ public website.
+ * Central editable content file for the NimantranAI public website.
  * Update copy, plans, FAQs, navigation, and contact details here without touching components.
  * Structured for future Hindi (hi) localization.
  */
@@ -54,10 +54,10 @@ export const EVENT_STATS_CONFIG = {
 
 export const SITE_CONTENT = {
   brand: {
-    name: "Aamantra™",
+    name: "NimantranAI",
     tagline: "Royal Digital Invitations & Event Guest Concierge",
-    company: "Bizwoke Nova™",
-    copyright: "© 2026 Aamantra™ by Bizwoke Nova™. All rights reserved.",
+    company: "Bizwoke Nova",
+    copyright: "© 2026 NimantranAI by Bizwoke Nova. All rights reserved.",
   },
   nav: [
     { label: "Features", href: "/features" },
@@ -280,7 +280,7 @@ export const SITE_CONTENT = {
   contact: {
     email: "support@aamantra.in",
     phone: "+91 93193 12671",
-    address: "Bizwoke Nova™, India",
+    address: "Bizwoke Nova, India",
     hours: "Mon–Sat, 10:00 AM – 7:00 PM IST",
   },
   legal: {
@@ -305,7 +305,7 @@ export const SITE_CONTENT = {
     termsSections: [
       {
         heading: "1. Acceptance of Terms",
-        body: "By creating an account on Aamantra™ by Bizwoke Nova™, you agree to these Terms of Service for event invitation and guest communication management.",
+        body: "By creating an account on NimantranAI by Bizwoke Nova, you agree to these Terms of Service for event invitation and guest communication management.",
       },
       {
         heading: "2. Acceptable Messaging Use",

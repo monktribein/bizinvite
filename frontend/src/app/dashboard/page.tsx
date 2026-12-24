@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { useAuth } from "@/lib/auth/context";
@@ -9,6 +9,8 @@ import { useRSVP } from "@/hooks/useRSVP";
 import { useCampaigns } from "@/hooks/useCampaigns";
 import { useReminders } from "@/hooks/useReminders";
 import { useReports } from "@/hooks/useReports";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { billingPackageApi } from "@/lib/api/billing";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -32,6 +34,7 @@ import {
   RefreshCw,
   BellRing,
   Plus,
+  Wallet,
 } from "lucide-react";
 
 export default function DashboardOverviewPage() {
@@ -41,6 +44,28 @@ export default function DashboardOverviewPage() {
   const { campaigns } = useCampaigns(currentEventId);
   const { rules: reminderRules } = useReminders(currentEventId);
   const { failureReport } = useReports(currentEventId);
+  const { entitlements } = useEntitlements();
+  const [wallet, setWallet] = useState<{
+    includedCredits: number;
+    purchasedCredits: number;
+    promotionalCredits: number;
+    reservedCredits: number;
+    consumedCredits: number;
+    availableBalance: number;
+  } | null>(null);
+
+  useEffect(() => {
+    billingPackageApi
+      .getWallet()
+      .then((res) => {
+        if (res.data) setWallet(res.data);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const totalAllocatedCredits = wallet
+    ? wallet.includedCredits + wallet.purchasedCredits + wallet.promotionalCredits
+    : 0;
 
   const selectedEvent = events.find((e) => e.id === currentEventId) || events[0];
 
@@ -114,6 +139,57 @@ export default function DashboardOverviewPage() {
               <ScanLine className="w-3.5 h-3.5 mr-1" /> Live Gate Check-in
             </Button>
           </Link>
+        </div>
+      </div>
+
+      {/* WhatsApp Credits & Active Plan Bar */}
+      <div className="mb-6 rounded-2xl border border-[#e8dfd1] bg-white p-4 shadow-[0_8px_24px_-14px_rgba(66,9,29,0.12)]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#780B2C] text-[#FBF7EF]">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-[#252126]">
+                  {entitlements?.planName || "Active Plan"}
+                </span>
+                {entitlements?.status && (
+                  <Badge variant={entitlements.isActive ? "success" : "warning"} size="sm">
+                    {entitlements.status}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-[#6a6168]">WhatsApp message credits &amp; package balance</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6 text-xs">
+            <div>
+              <span className="text-[#6a6168] block text-[10px] uppercase font-bold">Remaining Credits</span>
+              <span className="text-base font-bold text-[#780B2C]">
+                {formatNumber(wallet?.availableBalance ?? 0)}
+              </span>
+            </div>
+            <div className="border-l border-[#e8dfd1] pl-5">
+              <span className="text-[#6a6168] block text-[10px] uppercase font-bold">Total Allocated</span>
+              <span className="text-sm font-semibold text-[#252126]">
+                {formatNumber(totalAllocatedCredits)}
+              </span>
+            </div>
+            <div className="border-l border-[#e8dfd1] pl-5">
+              <span className="text-[#6a6168] block text-[10px] uppercase font-bold">Used</span>
+              <span className="text-sm font-semibold text-[#252126]">
+                {formatNumber(wallet?.consumedCredits ?? 0)}
+              </span>
+            </div>
+            <Link
+              href="/dashboard/billing"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#d9cfc1] bg-[#FBF7EF] px-3 py-1.5 text-xs font-semibold text-[#780B2C] hover:bg-[#f2e8d9]"
+            >
+              Package &amp; Credits <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </div>
 

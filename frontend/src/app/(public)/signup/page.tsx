@@ -42,7 +42,7 @@ function SignupFormInner() {
       <div className="rounded-2xl border-2 border-[#c59d5f] bg-white/95 p-8 space-y-5 shadow-sm">
         <div className="text-center space-y-1">
           <p className="font-[family-name:var(--font-cinzel)] text-xs tracking-[3px] text-[#8c6239] uppercase">
-            Aamantra™ Onboarding
+            NimantranAI Onboarding
           </p>
           <h1 className="font-[family-name:var(--font-cinzel)] text-2xl font-bold text-[#3a2e26]">
             Create Your Account

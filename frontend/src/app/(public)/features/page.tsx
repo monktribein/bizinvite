@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
-  title: "Features — Aamantra™",
+  title: "Features — NimantranAI",
   description: "Explore Aamantra invitations, WhatsApp delivery, function-wise RSVP, reminders, logistics, QR passes, and reports.",
 };
 

@@ -10,6 +10,9 @@ import {
   BarChart3,
   Settings,
   Package,
+  LifeBuoy,
+  Headset,
+  CreditCard,
 } from "lucide-react";
 import { Permission } from "@/types/auth";
 
@@ -84,9 +87,25 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     requiredPermission: "settings:manage",
   },
   {
+    title: "Package & Billing",
+    href: "/dashboard/billing",
+    icon: CreditCard,
+  },
+  {
+    title: "Support",
+    href: "/dashboard/support",
+    icon: LifeBuoy,
+  },
+  {
     title: "Packages (Admin)",
     href: "/dashboard/admin/packages",
     icon: Package,
+    platformAdminOnly: true,
+  },
+  {
+    title: "Support Desk (Admin)",
+    href: "/dashboard/admin/support",
+    icon: Headset,
     platformAdminOnly: true,
   },
 ];

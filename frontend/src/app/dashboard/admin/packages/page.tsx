@@ -202,13 +202,13 @@ export default function AdminPackagesPage() {
                 {(categories.length > 0
                   ? categories
                   : [
-                      { code: "WED", name: "Aamantra Wedding™" },
-                      { code: "PTY", name: "Aamantra Celebration™" },
-                      { code: "FAM", name: "Aamantra Family™" },
-                      { code: "PRO", name: "Aamantra Pro™" },
-                      { code: "COR", name: "Aamantra Corporate™" },
-                      { code: "SPR", name: "Aamantra Spiritual™" },
-                      { code: "CON", name: "Aamantra Concierge™" },
+                      { code: "WED", name: "Aamantra Wedding" },
+                      { code: "PTY", name: "Aamantra Celebration" },
+                      { code: "FAM", name: "Aamantra Family" },
+                      { code: "PRO", name: "Aamantra Pro" },
+                      { code: "COR", name: "Aamantra Corporate" },
+                      { code: "SPR", name: "Aamantra Spiritual" },
+                      { code: "CON", name: "Aamantra Concierge" },
                     ]
                 ).map((c) => (
                   <option key={c.code} value={c.code}>

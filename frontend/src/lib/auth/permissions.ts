@@ -23,6 +23,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "settings:manage",
     "team:manage",
   ],
+  PLATFORM_SUPPORT: ["events:view", "reports:view"],
   ORGANIZATION_OWNER: [
     "events:create",
     "events:edit",
@@ -111,6 +112,8 @@ export function getRoleDisplayName(role: Role): string {
   switch (role) {
     case "PLATFORM_SUPER_ADMIN":
       return "Platform Super Admin";
+    case "PLATFORM_SUPPORT":
+      return "Support Specialist";
     case "ORGANIZATION_OWNER":
       return "Organization Owner";
     case "EVENT_ADMINISTRATOR":

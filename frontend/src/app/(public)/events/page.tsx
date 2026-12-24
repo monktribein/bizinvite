@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
-  title: "Event Types — Aamantra™",
+  title: "Event Types — NimantranAI",
   description: "Aamantra supports Weddings, Corporate Conferences, and Spiritual Programmes on one configurable platform.",
 };
 

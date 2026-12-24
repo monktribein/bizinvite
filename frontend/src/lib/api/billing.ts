@@ -91,10 +91,46 @@ export const billingPackageApi = {
     >("/api/v1/billing/add-ons"),
   listOrders: () =>
     apiClient.get<
-      Array<{ id: string; orderNumber: string; orderType: string; status: string; totalPaise: number; createdAt: string }>
+      Array<{
+        id: string;
+        orderNumber: string;
+        orderType: string;
+        status: string;
+        subtotalPaise?: number;
+        gstPaise?: number;
+        discountPaise?: number;
+        totalPaise: number;
+        createdAt: string;
+      }>
     >("/api/v1/billing/orders"),
   createOrder: (payload: { packageId?: string; addOnId?: string; quantity?: number; termsAccepted: boolean }) =>
-    apiClient.post("/api/v1/billing/orders", payload),
+    apiClient.post<{
+      id: string;
+      orderNumber: string;
+      subtotalPaise: number;
+      gstPaise: number;
+      totalPaise: number;
+      status: string;
+    }>("/api/v1/billing/orders", payload),
+  createRazorpayOrderForOrder: (orderId: string) =>
+    apiClient.post<{
+      orderId: string;
+      amount: number;
+      currency: string;
+      keyId: string;
+      localOrderId: string;
+      orderNumber: string;
+    }>("/api/v1/billing/razorpay/order", { orderId }),
+  verifyRazorpayOrderPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    localOrderId: string;
+  }) => apiClient.post("/api/v1/billing/razorpay/verify", payload),
+  completeTestOrderPayment: (orderId: string) =>
+    apiClient.post(`/api/v1/billing/orders/${encodeURIComponent(orderId)}/complete-test-payment`, {}),
+  completeTestPlanActivation: () =>
+    apiClient.post("/api/v1/billing/subscription/complete-test-activation", {}),
 
   // Super Admin
   listAdminCategories: () => apiClient.get<PackageCategory[]>("/api/v1/billing/admin/categories"),

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
-  title: "How It Works — Aamantra™",
+  title: "How It Works — NimantranAI",
   description: "Five simple steps from creating your event to tracking function-wise RSVPs and attendance.",
 };
 

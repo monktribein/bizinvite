@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Aamantra™",
-  description: "Placeholder Privacy Policy for Aamantra™.",
+  title: "Privacy Policy — NimantranAI",
+  description: "Placeholder Privacy Policy for NimantranAI.",
 };
 
 export default function PrivacyPage() {

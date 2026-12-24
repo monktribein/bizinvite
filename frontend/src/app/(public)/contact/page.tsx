@@ -164,7 +164,7 @@ export default function ContactPage() {
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-1 h-4 w-4 accent-[#8c6239]"
             />
-            <span>I consent to Aamantra™ storing this inquiry so the team can contact me about my event.</span>
+            <span>I consent to NimantranAI storing this inquiry so the team can contact me about my event.</span>
           </label>
 
           {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
