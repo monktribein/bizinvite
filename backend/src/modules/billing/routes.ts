@@ -57,3 +57,5 @@ billingRouter.get("/subscription", controller.subscription);
 billingRouter.get("/invoices", controller.invoices);
 billingRouter.post("/razorpay/order", controller.createRazorpayOrder);
 billingRouter.post("/razorpay/verify", controller.verifyRazorpayPayment);
+billingRouter.post("/orders/:id/complete-test-payment", controller.completeTestOrderPayment);
+billingRouter.post("/subscription/complete-test-activation", controller.completeTestPlanActivation);

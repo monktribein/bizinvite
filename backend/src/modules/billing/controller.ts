@@ -82,8 +82,18 @@ export async function setOrgSubscription(req: Request, res: Response) {
 }
 
 export async function createRazorpayOrder(req: Request, res: Response) {
-  const { planId } = z.object({ planId: objectIdSchema }).parse(req.body);
-  sendSuccess(req, res, await razorpayService.createRazorpayOrder(req.tenant!.organizationId, planId), { status: 201 });
+  const body = z
+    .object({
+      planId: objectIdSchema.optional(),
+      orderId: objectIdSchema.optional(),
+    })
+    .refine((v) => Boolean(v.planId || v.orderId), { message: "planId or orderId is required" })
+    .parse(req.body);
+
+  const result = body.orderId
+    ? await razorpayService.createRazorpayOrderForCommercialOrder(req.tenant!.organizationId, body.orderId)
+    : await razorpayService.createRazorpayOrder(req.tenant!.organizationId, body.planId!);
+  sendSuccess(req, res, result, { status: 201 });
 }
 
 export async function verifyRazorpayPayment(req: Request, res: Response) {
@@ -92,12 +102,45 @@ export async function verifyRazorpayPayment(req: Request, res: Response) {
       razorpay_order_id: z.string().trim().min(1),
       razorpay_payment_id: z.string().trim().min(1),
       razorpay_signature: z.string().trim().min(1),
-      planId: objectIdSchema,
+      planId: objectIdSchema.optional(),
+      localOrderId: objectIdSchema.optional(),
     })
+    .refine((v) => Boolean(v.planId || v.localOrderId), { message: "planId or localOrderId is required" })
     .parse(req.body);
-  sendSuccess(req, res, await razorpayService.verifyRazorpayPayment(req.tenant!.organizationId, body), {
-    message: "Payment verified and subscription activated",
+
+  const result = body.localOrderId
+    ? await razorpayService.verifyRazorpayCommercialOrder(req.tenant!.organizationId, {
+        razorpay_order_id: body.razorpay_order_id,
+        razorpay_payment_id: body.razorpay_payment_id,
+        razorpay_signature: body.razorpay_signature,
+        localOrderId: body.localOrderId,
+      })
+    : await razorpayService.verifyRazorpayPayment(req.tenant!.organizationId, {
+        razorpay_order_id: body.razorpay_order_id,
+        razorpay_payment_id: body.razorpay_payment_id,
+        razorpay_signature: body.razorpay_signature,
+        planId: body.planId!,
+      });
+
+  sendSuccess(req, res, result, {
+    message: "Payment verified and activated",
   });
+}
+
+export async function completeTestOrderPayment(req: Request, res: Response) {
+  const orderId = parseId(req.params.id, "Order");
+  sendSuccess(req, res, await razorpayService.completeTestOrderPayment(req.tenant!.organizationId, orderId), {
+    message: "Test payment completed and order fulfilled",
+  });
+}
+
+export async function completeTestPlanActivation(req: Request, res: Response) {
+  sendSuccess(
+    req,
+    res,
+    await razorpayService.completeTestPlanActivation(req.tenant!.organizationId, req.auth!.userId),
+    { message: "Test plan activated with features and credits" }
+  );
 }
 
 export async function getWallet(req: Request, res: Response) {

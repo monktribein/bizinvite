@@ -8,8 +8,8 @@ const userSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     passwordHash: { type: String, select: false },
     status: { type: String, enum: ["active", "invited", "suspended"], default: "active" },
-    /** Platform-level role; only PLATFORM_SUPER_ADMIN exists. Never assignable through the API. */
-    platformRole: { type: String, enum: ["PLATFORM_SUPER_ADMIN"] },
+    /** Platform-level role (PLATFORM_SUPER_ADMIN or PLATFORM_SUPPORT). Never assignable through org APIs. */
+    platformRole: { type: String, enum: ["PLATFORM_SUPER_ADMIN", "PLATFORM_SUPPORT"] },
     avatarUrl: { type: String },
     lastLoginAt: { type: Date },
     defaultOrganizationId: { type: Schema.Types.ObjectId, ref: "Organization" },

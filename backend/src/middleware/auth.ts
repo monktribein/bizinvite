@@ -25,6 +25,8 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
   let role: Role;
   if (user.platformRole === "PLATFORM_SUPER_ADMIN") {
     role = "PLATFORM_SUPER_ADMIN";
+  } else if (user.platformRole === "PLATFORM_SUPPORT") {
+    role = "PLATFORM_SUPPORT";
   } else {
     if (!claims.org) throw Errors.unauthorized();
     const membership = await userRepository.findMembership(claims.org, user.id);

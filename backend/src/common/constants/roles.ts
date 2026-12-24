@@ -4,6 +4,7 @@
  */
 export const ROLES = [
   "PLATFORM_SUPER_ADMIN",
+  "PLATFORM_SUPPORT",
   "ORGANIZATION_OWNER",
   "EVENT_ADMINISTRATOR",
   "GUEST_MANAGER",
@@ -14,11 +15,10 @@ export const ROLES = [
 
 export type Role = (typeof ROLES)[number];
 
-/** Roles that can be held inside an organization (super admin is platform-level only). */
-export const ORGANIZATION_ROLES = ROLES.filter((r) => r !== "PLATFORM_SUPER_ADMIN") as Exclude<
-  Role,
-  "PLATFORM_SUPER_ADMIN"
->[];
+/** Roles that can be held inside an organization (platform roles are platform-level only). */
+export const ORGANIZATION_ROLES = ROLES.filter(
+  (r) => r !== "PLATFORM_SUPER_ADMIN" && r !== "PLATFORM_SUPPORT"
+) as Exclude<Role, "PLATFORM_SUPER_ADMIN" | "PLATFORM_SUPPORT">[];
 export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
 export const PERMISSIONS = [
@@ -48,6 +48,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   PLATFORM_SUPER_ADMIN: PERMISSIONS,
+  PLATFORM_SUPPORT: ["events:view", "reports:view"],
   ORGANIZATION_OWNER: PERMISSIONS,
   EVENT_ADMINISTRATOR: [
     "events:create",
@@ -101,6 +102,7 @@ export function roleHasPermission(role: Role, permission: Permission): boolean {
 /** Relative rank used to stop users from granting roles above their own. */
 export const ROLE_RANK: Record<Role, number> = {
   PLATFORM_SUPER_ADMIN: 100,
+  PLATFORM_SUPPORT: 95,
   ORGANIZATION_OWNER: 90,
   EVENT_ADMINISTRATOR: 70,
   GUEST_MANAGER: 50,

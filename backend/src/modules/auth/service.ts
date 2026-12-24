@@ -90,7 +90,7 @@ export async function buildAuthUser(user: UserDoc, organizationId: string | null
   const orgName = new Map(orgs.map((o) => [o.id as string, o.name]));
 
   const membership = memberships.find((m) => String(m.organizationId) === organizationId);
-  const role: Role = user.platformRole ? "PLATFORM_SUPER_ADMIN" : ((membership?.role as Role) ?? "READ_ONLY_VIEWER");
+  const role: Role = user.platformRole ? (user.platformRole as Role) : ((membership?.role as Role) ?? "READ_ONLY_VIEWER");
 
   return {
     id: user.id,
