@@ -44,6 +44,24 @@ interface GuestPortalData {
     transportStatus: string;
     pickupLocation?: string;
     assignedVehicle?: string;
+    returnTransportChoice?: string;
+    reachedHomeAt?: string;
+    departureNotificationSentAt?: string;
+    departureDropRequested?: boolean;
+    trips?: Array<{
+      _id?: string;
+      id?: string;
+      legType: string;
+      driverName: string;
+      driverPhone: string;
+      vehicleType: string;
+      pickupLocation: string;
+      dropLocation: string;
+      landingOrScheduledAt: string;
+      status: string;
+      guestConfirmedPickupAt?: string;
+      guestConfirmedDropAt?: string;
+    }>;
   };
 }
 
@@ -99,6 +117,65 @@ export default function GuestSelfServicePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [logisticsBusy, setLogisticsBusy] = useState(false);
+
+  const reloadPortal = async () => {
+    const res = await fetch(`${apiBase}/api/v1/guest/${encodeURIComponent(token)}`);
+    const json = await res.json();
+    if (res.ok && json.success && json.data) setData(json.data);
+  };
+
+  const handleConfirmAccommodation = async () => {
+    setLogisticsBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/logistics/confirm-accommodation`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setSavedMsg("Accommodation confirmed!");
+        await reloadPortal();
+      }
+    } finally {
+      setLogisticsBusy(false);
+    }
+  };
+
+  const handleConfirmTrip = async (tripId: string, stage: "picked_up" | "dropped") => {
+    setLogisticsBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/logistics/confirm-trip`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tripId, stage }),
+      });
+      if (res.ok) {
+        setSavedMsg(stage === "picked_up" ? "Pickup confirmed!" : "Arrival at destination confirmed!");
+        await reloadPortal();
+      }
+    } finally {
+      setLogisticsBusy(false);
+    }
+  };
+
+  const handleReturnChoice = async (choice: "personal_or_friend" | "reached_home" | "requested_organizer_drop") => {
+    setLogisticsBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/logistics/return-choice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ choice }),
+      });
+      if (res.ok) {
+        setSavedMsg("Your travel update has been shared with the organizer.");
+        await reloadPortal();
+      }
+    } finally {
+      setLogisticsBusy(false);
+    }
+  };
 
   const [fnChoices, setFnChoices] = useState<Record<string, "attending" | "declined" | "maybe">>({});
   const [adults, setAdults] = useState(1);
@@ -341,10 +418,23 @@ export default function GuestSelfServicePage() {
                 />
               )}
               {data.logistics.accommodationStatus !== "none" && (
-                <p className="text-xs text-slate-500">
-                  Status: <span className="font-medium capitalize">{data.logistics.accommodationStatus}</span>
-                  {data.logistics.assignedHotel ? ` · ${data.logistics.assignedHotel}` : ""}
-                </p>
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">
+                    Status: <span className="font-medium capitalize">{data.logistics.accommodationStatus}</span>
+                    {data.logistics.assignedHotel ? ` · ${data.logistics.assignedHotel}` : ""}
+                    {data.logistics.assignedRoom ? ` (Room ${data.logistics.assignedRoom})` : ""}
+                  </p>
+                  {data.logistics.accommodationStatus === "assigned" && (
+                    <button
+                      type="button"
+                      disabled={logisticsBusy}
+                      onClick={handleConfirmAccommodation}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Confirm: We have got the accommodation
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -375,6 +465,93 @@ export default function GuestSelfServicePage() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
               )}
+
+              {(data.logistics.trips ?? []).length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <p className="text-xs font-semibold text-slate-700">Assigned Pickup / Shuttle Trips</p>
+                  {(data.logistics.trips ?? []).map((trip) => {
+                    const tid = String(trip.id ?? trip._id ?? "");
+                    return (
+                      <div key={tid} className="rounded-xl border border-amber-200/70 bg-amber-50/40 p-3 text-xs space-y-1.5">
+                        <p className="font-semibold text-slate-900">
+                          {trip.legType.replace(/_/g, " ")} • {trip.driverName} ({trip.driverPhone})
+                        </p>
+                        <p className="text-slate-600">
+                          {trip.pickupLocation} → {trip.dropLocation} ({new Date(trip.landingOrScheduledAt).toLocaleString()})
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {!trip.guestConfirmedPickupAt && (
+                            <button
+                              type="button"
+                              disabled={logisticsBusy}
+                              onClick={() => handleConfirmTrip(tid, "picked_up")}
+                              className="rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              Confirm Picked Up
+                            </button>
+                          )}
+                          {!trip.guestConfirmedDropAt && (
+                            <button
+                              type="button"
+                              disabled={logisticsBusy}
+                              onClick={() => handleConfirmTrip(tid, "dropped")}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              Confirm Reached / Dropped
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2 mt-2">
+                <p className="text-xs font-semibold text-slate-800">
+                  {data.logistics.departureNotificationSentAt
+                    ? "Did you want transportation to your station or airport?"
+                    : "After Event / Return Travel Status"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={logisticsBusy}
+                    onClick={() => handleReturnChoice("reached_home")}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border ${
+                      data.logistics.returnTransportChoice === "reached_home"
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-white text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    Successfully Reached Home (No Transport Needed)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={logisticsBusy}
+                    onClick={() => handleReturnChoice("personal_or_friend")}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border ${
+                      data.logistics.returnTransportChoice === "personal_or_friend"
+                        ? "bg-amber-800 text-white border-amber-800"
+                        : "bg-white text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    Using Personal / Friend Transport
+                  </button>
+                  <button
+                    type="button"
+                    disabled={logisticsBusy}
+                    onClick={() => handleReturnChoice("requested_organizer_drop")}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border ${
+                      data.logistics.returnTransportChoice === "requested_organizer_drop"
+                        ? "bg-[#780B2C] text-white border-[#780B2C]"
+                        : "bg-white text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    Need Station / Airport Drop
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

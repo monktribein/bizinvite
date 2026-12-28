@@ -13,6 +13,7 @@ import {
   LifeBuoy,
   Headset,
   CreditCard,
+  Car,
 } from "lucide-react";
 import { Permission } from "@/types/auth";
 
@@ -53,6 +54,12 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     title: "RSVP",
     href: "/dashboard/rsvp",
     icon: CheckSquare,
+    requiredPermission: "rsvp:view",
+  },
+  {
+    title: "Logistics & Travel",
+    href: "/dashboard/logistics",
+    icon: Car,
     requiredPermission: "rsvp:view",
   },
   {

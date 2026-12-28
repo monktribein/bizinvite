@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth/context";
 import { Event, EventSession } from "@/types/event";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { PlanCreditsGateBanner } from "@/components/billing/PlanCreditsGateBanner";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -291,6 +292,8 @@ export default function EventsPage() {
           </Button>
         )}
       </div>
+
+      <PlanCreditsGateBanner actionLabel="creating an event" />
 
       {/* Filter and Search Bar */}
       <div className="mb-6 flex flex-col md:flex-row gap-3">

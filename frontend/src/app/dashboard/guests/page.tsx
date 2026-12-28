@@ -11,6 +11,7 @@ import { guestService } from "@/services/guest.service";
 import { ApiError } from "@/lib/api/client";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { PlanCreditsGateBanner } from "@/components/billing/PlanCreditsGateBanner";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -284,6 +285,8 @@ export default function GuestsPage() {
           )}
         </div>
       </div>
+
+      <PlanCreditsGateBanner actionLabel="adding guests" />
 
       {/* Filter and Search Controls */}
       <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">

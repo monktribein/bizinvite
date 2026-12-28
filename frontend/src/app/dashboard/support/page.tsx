@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth/context";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, ApiError } from "@/lib/api/client";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -118,7 +118,12 @@ export default function OrganizerSupportPage() {
       if (res.data) setSelectedTicket(res.data);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to raise support ticket");
+      if (err instanceof ApiError && err.fields) {
+        const fieldMsgs = Object.values(err.fields).flat().filter(Boolean);
+        setError(fieldMsgs.length > 0 ? fieldMsgs.join(" • ") : err.message);
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to raise support ticket");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -146,9 +151,9 @@ export default function OrganizerSupportPage() {
             </p>
           </div>
 
-          {!isSupportStaff && plan?.hasActivePlan && (
+          {!isSupportStaff && (
             <Button onClick={() => setShowCreateForm((v) => !v)}>
-              <Plus className="w-4 h-4" /> {showCreateForm ? "Cancel" : "Raise Support Ticket"}
+              <Plus className="w-4 h-4" /> {showCreateForm ? "Close Form" : "Raise Support Ticket"}
             </Button>
           )}
         </div>
@@ -165,14 +170,19 @@ export default function OrganizerSupportPage() {
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-[#252126]">Active Plan Required for Priority Support</p>
+              <p className="text-sm font-semibold text-[#252126]">Plan Status: {plan.status.replace(/_/g, " ")}</p>
               <p className="text-xs text-[#6a6168] mt-0.5">
-                Purchase or activate a plan to raise support tickets and chat with our support team for 7 days.
+                Activate your plan in Package &amp; Billing for full priority support, or click &ldquo;Raise Ticket&rdquo; to contact support now.
               </p>
             </div>
-            <Link href="/dashboard/billing">
-              <Button>View Plans & Billing</Button>
-            </Link>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setShowCreateForm(true)}>
+                <Plus className="w-4 h-4" /> Raise Ticket
+              </Button>
+              <Link href="/dashboard/billing">
+                <Button>View Plans &amp; Billing</Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       )}

@@ -1,10 +1,16 @@
 "use client";
 
-import React, { Suspense, useId, useState } from "react";
+import React, { Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { billingPackageApi } from "@/lib/api/billing";
+import { ApiError } from "@/lib/api/client";
+
+function errorMessage(err: unknown, fallback: string) {
+  if (err instanceof ApiError && err.fields) return Object.values(err.fields).flat().join(" ");
+  return err instanceof Error ? err.message : fallback;
+}
 
 function SignupFormInner() {
   const router = useRouter();
@@ -18,20 +24,51 @@ function SignupFormInner() {
     ownerName: "",
     email: "",
     password: "",
+    mobile: "",
+    otp: "",
   });
+  const [otpSent, setOtpSent] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  const handleSendOtp = async () => {
+    setSendingOtp(true);
+    setError(null);
+    try {
+      const { data: result } = await billingPackageApi.sendSignupOtp(form.mobile);
+      setOtpSent(true);
+      setResendIn(result.resendIn);
+      setDevCode(result.devCode ?? null);
+    } catch (err) {
+      setError(errorMessage(err, "Could not send the code"));
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!otpSent) {
+      setError("Verify your mobile number: tap Send OTP first.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       await billingPackageApi.publicSignup({ ...form, planId, packageId });
       router.push("/login?registered=1");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Signup failed");
+      setError(errorMessage(err, "Signup failed"));
     } finally {
       setSubmitting(false);
     }
@@ -110,6 +147,64 @@ function SignupFormInner() {
               className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
             />
           </div>
+
+          <div className="space-y-1">
+            <label htmlFor={`${uid}-mobile`} className="block text-xs font-semibold text-[#3a2e26]">
+              Mobile Number (WhatsApp) <span aria-hidden="true">*</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={`${uid}-mobile`}
+                name="mobile"
+                required
+                type="tel"
+                autoComplete="tel"
+                enterKeyHint="next"
+                placeholder="98765 43210"
+                value={form.mobile}
+                onChange={(e) => {
+                  // A code belongs to one number: editing it starts verification again.
+                  setForm({ ...form, mobile: e.target.value, otp: "" });
+                  setOtpSent(false);
+                  setResendIn(0);
+                  setDevCode(null);
+                }}
+                className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
+              />
+              <button
+                type="button"
+                onClick={handleSendOtp}
+                disabled={sendingOtp || resendIn > 0 || !form.mobile.trim()}
+                className="shrink-0 rounded-lg border border-[#8c6239] px-3 text-xs font-semibold text-[#8c6239] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
+              >
+                {sendingOtp ? "Sending..." : resendIn > 0 ? `Resend in ${resendIn}s` : otpSent ? "Resend OTP" : "Send OTP"}
+              </button>
+            </div>
+          </div>
+
+          {otpSent && (
+            <div className="space-y-1">
+              <label htmlFor={`${uid}-otp`} className="block text-xs font-semibold text-[#3a2e26]">
+                Verification Code <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id={`${uid}-otp`}
+                name="otp"
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="6-digit code"
+                value={form.otp}
+                onChange={(e) => setForm({ ...form, otp: e.target.value.replace(/\D/g, "") })}
+                className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239] tracking-[6px]"
+              />
+              <p role="status" className="text-[11px] text-[#3a2e26]/70">
+                Sent to your WhatsApp. Valid for 5 minutes.{devCode && ` Development code: ${devCode}`}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
