@@ -74,6 +74,10 @@ const envSchema = z
     /** Approved Meta AUTHENTICATION template name for gate check-in OTP fallback. Optional. */
     CHECKIN_OTP_TEMPLATE_NAME: optionalString,
 
+    /** Approved Meta AUTHENTICATION template for signup OTPs. Required in production. */
+    SIGNUP_OTP_TEMPLATE_NAME: optionalString,
+    SIGNUP_OTP_TEMPLATE_LANGUAGE: z.string().default("en"),
+
     /** Razorpay payment gateway credentials. Optional in dev/test. */
     RAZORPAY_KEY_ID: optionalString,
     RAZORPAY_KEY_SECRET: optionalString,

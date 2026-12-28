@@ -79,6 +79,18 @@ const guestRequirementSchema = new Schema(
     assignedDriver: { type: String, maxlength: 200 },
     arrivalDetails: { type: String, maxlength: 1000 },
     specialRequests: { type: String, maxlength: 2000 },
+    accommodationComfortSharing: { type: Number, enum: [2, 3], default: 2 },
+    guestOriginType: { type: String, enum: ["hotel", "home", "station_airport"], default: "hotel" },
+    reachedHomeAt: { type: Date },
+    returnTransportChoice: {
+      type: String,
+      enum: ["pending", "personal_or_friend", "reached_home", "requested_organizer_drop"],
+      default: "pending",
+    },
+    departureNotificationSentAt: { type: Date },
+    departureDropRequested: { type: Boolean, default: false },
+    departureDropTime: { type: Date },
+    departureDropLocation: { type: String, maxlength: 300 },
   },
   { ...baseSchemaOptions(), collection: "guestRequirements" }
 );

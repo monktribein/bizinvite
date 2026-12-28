@@ -7,6 +7,7 @@ import { getDefaultSystemTemplateForCategory, normalizeTemplateCategory } from "
 import { Organization } from "../organizations/model";
 import { EventSession } from "../sessions/model";
 import { saveFunctionRsvpSelection } from "./function-rsvp.service";
+import { HotelRoom, TransportTrip } from "../logistics/model";
 import { FunctionRsvp, GuestRequirement } from "./model";
 import type { GuestPortalRsvpInput } from "./schema";
 
@@ -115,6 +116,19 @@ export async function getGuestPortal(auth: GuestAuthContext) {
       assignedDriver: requirement?.assignedDriver ?? undefined,
       arrivalDetails: requirement?.arrivalDetails ?? undefined,
       specialRequests: requirement?.specialRequests ?? undefined,
+      returnTransportChoice: requirement?.returnTransportChoice ?? "pending",
+      reachedHomeAt: requirement?.reachedHomeAt?.toISOString(),
+      departureNotificationSentAt: requirement?.departureNotificationSentAt?.toISOString(),
+      departureDropRequested: requirement?.departureDropRequested ?? false,
+      departureDropTime: requirement?.departureDropTime?.toISOString(),
+      departureDropLocation: requirement?.departureDropLocation ?? undefined,
+      trips: await TransportTrip.find({
+        organizationId: auth.organizationId,
+        eventGuestIds: invitation._id,
+        status: { $ne: "cancelled" },
+      })
+        .sort({ landingOrScheduledAt: 1 })
+        .lean(),
     },
   };
 }
@@ -177,4 +191,72 @@ export async function submitGuestPortalRsvp(auth: GuestAuthContext, input: Guest
   );
 
   return getGuestPortal(auth);
+}
+
+export async function confirmGuestAccommodation(auth: GuestAuthContext) {
+  const { invitation } = await loadPortalEntities(auth);
+  const now = new Date();
+  await GuestRequirement.findOneAndUpdate(
+    { organizationId: auth.organizationId, eventGuestId: invitation._id },
+    { $set: { eventId: invitation.eventId, needsAccommodation: true, accommodationStatus: "confirmed" } },
+    { upsert: true }
+  );
+  await HotelRoom.updateMany(
+    { organizationId: auth.organizationId, eventId: invitation.eventId, assignedGuestIds: invitation._id },
+    { $set: { guestConfirmedAt: now, guestConfirmedByName: "Guest" } }
+  );
+  return { confirmed: true, confirmedAt: now.toISOString() };
+}
+
+export async function confirmGuestTripStage(auth: GuestAuthContext, tripId: string, stage: "picked_up" | "dropped") {
+  const { invitation } = await loadPortalEntities(auth);
+  const trip = await TransportTrip.findOne({
+    _id: tripId,
+    organizationId: auth.organizationId,
+    eventGuestIds: invitation._id,
+  });
+  if (!trip) throw Errors.notFound("Transport trip");
+  const now = new Date();
+  if (stage === "picked_up") {
+    trip.set({ guestConfirmedPickupAt: now, status: trip.status === "scheduled" ? "picked_up" : trip.status, pickedUpAt: trip.pickedUpAt ?? now });
+  } else {
+    trip.set({ guestConfirmedDropAt: now, status: "dropped", droppedAt: trip.droppedAt ?? now });
+  }
+  await trip.save();
+  return trip.toJSON();
+}
+
+export async function submitGuestReturnChoice(
+  auth: GuestAuthContext,
+  input: {
+    choice: "personal_or_friend" | "reached_home" | "requested_organizer_drop";
+    departureDropTime?: string;
+    departureDropLocation?: string;
+  }
+) {
+  const { invitation } = await loadPortalEntities(auth);
+  const now = new Date();
+  const patch: Record<string, unknown> = {
+    eventId: invitation.eventId,
+    returnTransportChoice: input.choice,
+  };
+  if (input.choice === "reached_home") {
+    patch.reachedHomeAt = now;
+    patch.needsTransport = false;
+    patch.departureDropRequested = false;
+  } else if (input.choice === "personal_or_friend") {
+    patch.departureDropRequested = false;
+  } else if (input.choice === "requested_organizer_drop") {
+    patch.departureDropRequested = true;
+    patch.needsTransport = true;
+    patch.transportStatus = "requested";
+    if (input.departureDropTime) patch.departureDropTime = new Date(input.departureDropTime);
+    if (input.departureDropLocation) patch.departureDropLocation = input.departureDropLocation;
+  }
+  await GuestRequirement.findOneAndUpdate(
+    { organizationId: auth.organizationId, eventGuestId: invitation._id },
+    { $set: patch },
+    { upsert: true }
+  );
+  return { saved: true, choice: input.choice };
 }

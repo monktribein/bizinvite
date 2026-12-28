@@ -11,6 +11,8 @@ import { guestGroupsRouter } from "../modules/guest-groups/routes";
 import { guestsRouter } from "../modules/guests/routes";
 import { importsRouter } from "../modules/imports/routes";
 import { invitationsRouter } from "../modules/invitations/routes";
+import { driverPortalRouter } from "../modules/logistics/driver.routes";
+import { logisticsRouter } from "../modules/logistics/routes";
 import { organizationsRouter } from "../modules/organizations/routes";
 import { passesRouter, publicPassesRouter } from "../modules/passes/routes";
 import { publicRouter } from "../modules/public/routes";
@@ -34,6 +36,7 @@ apiRouter.use("/public", publicRouter);
 apiRouter.use("/webhooks", webhooksRouter);
 apiRouter.use("/passes", publicPassesRouter);
 apiRouter.use("/guest", guestPortalRouter);
+apiRouter.use("/driver", driverPortalRouter);
 
 // Authenticated; tenant taken from the :id path segment
 apiRouter.use("/organizations", authenticate, organizationsRouter);
@@ -57,4 +60,5 @@ apiRouter.use("/check-ins", ...tenant, checkInsRouter);
 apiRouter.use("/reports", ...tenant, reportsRouter);
 apiRouter.use("/billing", ...tenant, billingRouter);
 apiRouter.use("/voice-calls", ...tenant, voiceCallsRouter);
+apiRouter.use("/logistics", ...tenant, logisticsRouter);
 apiRouter.use("/support", authenticate, supportRouter);

@@ -2,7 +2,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Package, PackageCategory, PackageVersion } from "../src/modules/billing/package.model";
 import { resetPackageSeedCache } from "../src/modules/billing/package.seed";
-import { app, createUser, login, setupTenant, useTestDatabase } from "./helpers";
+import { app, createUser, login, setupTenant, signupOtp, useTestDatabase } from "./helpers";
 
 useTestDatabase();
 
@@ -35,7 +35,7 @@ describe("Package Catalog, Versioning & Feature Master (Phase 1)", () => {
     expect(details.body.data.features).toEqual(expect.arrayContaining(pkg.features));
 
     const form = { organizationName: "Test events", ownerName: "Test Owner", email: "test@events.test",
-      password: "Password123!", packageId: pkg.id };
+      password: "Password123!", packageId: pkg.id, ...(await signupOtp("9876500003")) };
     const signup = await request(app).post("/api/v1/public/signup").send(form).expect(201);
     expect(signup.body.data.subscription).toMatchObject({
       status: "pending_payment", selectedPackageId: pkg.id, selectedPackageVersionId: pkg.version.id,

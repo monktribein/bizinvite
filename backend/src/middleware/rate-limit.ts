@@ -50,6 +50,16 @@ export const authRateLimit = rateLimit({
   handler: rateLimitedResponse,
 });
 
+/** Signup OTP sends cost money, so they are keyed by IP only (the body is attacker-controlled). */
+export const signupOtpRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skip: skipInTests,
+  handler: rateLimitedResponse,
+});
+
 /** Gate scanning is bursty but bounded; protects pass-code guessing. */
 export const scanRateLimit = rateLimit({
   windowMs: 60 * 1000,

@@ -5,6 +5,7 @@ import { Event } from "../events/model";
 import { EventGuest } from "../guests/model";
 import { EventSession } from "../sessions/model";
 import { Membership } from "../users/model";
+import { CreditWallet } from "./credit.model";
 import { Plan, Subscription } from "./model";
 import {
   FeatureMaster,
@@ -211,6 +212,35 @@ export async function assertActiveSubscription(organizationId: string, now = new
   return ent;
 }
 
+/** Requires both an active plan and > 0 available credits before creating events or adding guests. */
+export async function assertPlanAndCreditsForCreation(organizationId: string, actionLabel: string): Promise<EffectiveEntitlements> {
+  const ent = await getEntitlements(organizationId);
+  if (!ent.isActive) {
+    throw Errors.forbidden(
+      ent.status === "pending_payment"
+        ? `PACKAGE_REQUIRED: Please buy or activate a plan before ${actionLabel}.`
+        : `PACKAGE_EXPIRED: Your plan has expired. Please renew or buy a plan before ${actionLabel}.`
+    );
+  }
+  const wallet = await CreditWallet.findOne({ organizationId }).lean();
+  const available = wallet
+    ? Math.max(
+        0,
+        (wallet.includedCredits ?? 0) +
+          (wallet.purchasedCredits ?? 0) +
+          (wallet.promotionalCredits ?? 0) -
+          (wallet.reservedCredits ?? 0) -
+          (wallet.consumedCredits ?? 0)
+      )
+    : 0;
+  if (available <= 0) {
+    throw Errors.forbidden(
+      `CREDITS_REQUIRED: You have 0 available credits. Please buy a plan or add-on credits before ${actionLabel}.`
+    );
+  }
+  return ent;
+}
+
 /** Enforces maxEvents (on create) and maxEventDays (duration between startDate and endDate). */
 export async function assertEventEntitlement(
   organizationId: string,
@@ -218,7 +248,9 @@ export async function assertEventEntitlement(
   endDate: Date,
   options: { checkEventCount?: boolean } = {}
 ): Promise<void> {
-  const ent = await getEntitlements(organizationId);
+  const ent = options.checkEventCount
+    ? await assertPlanAndCreditsForCreation(organizationId, "creating an event")
+    : await getEntitlements(organizationId);
   if (ent.maxEventDays !== null) {
     const durationDays = Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)));
     if (durationDays > ent.maxEventDays) {
@@ -277,10 +309,7 @@ export async function getRemainingGuestCapacity(organizationId: string, eventId:
 }
 
 export async function assertGuestCapacity(organizationId: string, eventId: string, additionalCount = 1): Promise<void> {
-  const ent = await getEntitlements(organizationId);
-  if (ent.status === "expired") {
-    throw Errors.forbidden("PACKAGE_EXPIRED: Subscription has expired. Renew your plan to add guests.");
-  }
+  await assertPlanAndCreditsForCreation(organizationId, "adding guests");
   const remaining = await getRemainingGuestCapacity(organizationId, eventId);
   if (remaining !== null && additionalCount > remaining) {
     throw Errors.forbidden(

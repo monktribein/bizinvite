@@ -6,9 +6,11 @@ import { baseSchemaOptions } from "../../common/utils/model";
 import { sendSuccess } from "../../common/utils/response";
 import { slugify } from "../../common/utils/text";
 import { objectIdSchema } from "../../common/validators/common";
-import { authRateLimit } from "../../middleware/rate-limit";
+import { normalizeMobile } from "../../common/utils/mobile";
+import { authRateLimit, signupOtpRateLimit } from "../../middleware/rate-limit";
 import { hashPassword, passwordSchema } from "../auth/password";
 import { login } from "../auth/service";
+import { sendSignupOtp, verifySignupOtp } from "../auth/signup-otp";
 import { Plan, Subscription } from "../billing/model";
 import { ensureDemoPlan, listPlans } from "../billing/service";
 import * as packageService from "../billing/package.service";
@@ -16,7 +18,19 @@ import { parseId } from "../../common/validators/common";
 import { Organization, toOrganizationDto } from "../organizations/model";
 import { Membership, User } from "../users/model";
 
+const mobileSchema = z
+  .string()
+  .max(32)
+  .transform((value, ctx) => {
+    const result = normalizeMobile(value);
+    if (result.valid) return result.e164;
+    ctx.addIssue({ code: "custom", message: result.error });
+    return z.NEVER;
+  });
+
 const signupSchema = z.object({
+  mobile: mobileSchema,
+  otp: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
   organizationName: z.string().trim().min(2, "Organization name is required").max(200),
   ownerName: z.string().trim().min(2, "Your name is required").max(120),
   email: z.string().trim().toLowerCase().email("Enter a valid email").max(254),
@@ -97,6 +111,11 @@ publicRouter.get("/packages/:id", async (req, res) => {
   sendSuccess(req, res, await packageService.getPublicPackageById(id));
 });
 
+publicRouter.post("/signup/send-otp", signupOtpRateLimit, async (req, res) => {
+  const { mobile } = z.object({ mobile: mobileSchema }).parse(req.body);
+  sendSuccess(req, res, await sendSignupOtp(mobile), { message: "Verification code sent" });
+});
+
 publicRouter.post("/signup", authRateLimit, async (req, res) => {
   const body = signupSchema.parse(req.body);
   if (body.website) {
@@ -117,6 +136,13 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
     : await ensureDemoPlan();
   if (!plan) throw Errors.notFound("Plan");
 
+  // Verified last, so a problem with the other fields does not use up the code.
+  await verifySignupOtp(body.mobile, body.otp);
+  // Checked after verification so only the number's owner learns that it is registered.
+  if (await User.exists({ mobile: body.mobile })) {
+    throw Errors.conflict("An account with this mobile number already exists");
+  }
+
   const baseSlug = slugify(body.organizationName) || "org";
   let slug = baseSlug;
   let suffix = 1;
@@ -135,6 +161,8 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
   const user = await User.create({
     email: body.email,
     name: body.ownerName,
+    mobile: body.mobile,
+    mobileVerifiedAt: new Date(),
     passwordHash: await hashPassword(body.password),
     status: "active",
     defaultOrganizationId: org._id,

@@ -1,0 +1,76 @@
+import type { Request, Response } from "express";
+import { z } from "zod";
+import { sendSuccess } from "../../common/utils/response";
+import { parseId } from "../../common/validators/common";
+import { TripLegType } from "./model";
+import {
+  allocateRoomSchema,
+  autoArrangeRoomsSchema,
+  createDriverSchema,
+  createRoomSchema,
+  createTripSchema,
+  departurePromptSchema,
+} from "./schema";
+import * as logisticsService from "./service";
+
+export async function getOverview(req: Request, res: Response) {
+  const eventId = parseId(String(req.query.eventId ?? ""), "Event");
+  sendSuccess(req, res, await logisticsService.listEventLogisticsOverview(req.tenant!.organizationId, eventId));
+}
+
+export async function listDrivers(req: Request, res: Response) {
+  const eventId = typeof req.query.eventId === "string" ? req.query.eventId : undefined;
+  sendSuccess(req, res, await logisticsService.listDrivers(req.tenant!.organizationId, eventId));
+}
+
+export async function createDriver(req: Request, res: Response) {
+  const input = createDriverSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.createDriver(req.tenant!.organizationId, input), { status: 201 });
+}
+
+export async function listTrips(req: Request, res: Response) {
+  const eventId = typeof req.query.eventId === "string" ? req.query.eventId : undefined;
+  const legType = typeof req.query.legType === "string" ? (req.query.legType as TripLegType) : undefined;
+  sendSuccess(req, res, await logisticsService.listTrips(req.tenant!.organizationId, eventId, legType));
+}
+
+export async function createTrip(req: Request, res: Response) {
+  const input = createTripSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.createTrip(req.tenant!.organizationId, input), { status: 201 });
+}
+
+export async function listRooms(req: Request, res: Response) {
+  const eventId = typeof req.query.eventId === "string" ? req.query.eventId : undefined;
+  sendSuccess(req, res, await logisticsService.listRooms(req.tenant!.organizationId, eventId));
+}
+
+export async function createRoom(req: Request, res: Response) {
+  const input = createRoomSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.createRoom(req.tenant!.organizationId, input), { status: 201 });
+}
+
+export async function allocateRoom(req: Request, res: Response) {
+  const roomId = parseId(req.params.id, "Hotel room");
+  const input = allocateRoomSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.allocateGuestsToRoom(req.tenant!.organizationId, roomId, input));
+}
+
+export async function autoArrangeRooms(req: Request, res: Response) {
+  const input = autoArrangeRoomsSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.autoArrangeRooms(req.tenant!.organizationId, input), { status: 201 });
+}
+
+export async function sendDeparturePrompts(req: Request, res: Response) {
+  const input = departurePromptSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.sendDeparturePrompts(req.tenant!.organizationId, input.eventId, input.eventGuestIds));
+}
+
+export async function getDriverPortal(req: Request, res: Response) {
+  sendSuccess(req, res, await logisticsService.getDriverPortal(String(req.params.token)));
+}
+
+export async function updateDriverTripStatus(req: Request, res: Response) {
+  const { action } = z.object({ action: z.enum(["picked_up", "dropped"]) }).parse(req.body);
+  const tripId = parseId(req.params.tripId, "Trip");
+  sendSuccess(req, res, await logisticsService.updateDriverTripStatus(String(req.params.token), tripId, action));
+}

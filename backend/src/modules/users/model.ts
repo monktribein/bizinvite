@@ -7,6 +7,9 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     passwordHash: { type: String, select: false },
+    /** E.164. Set only after OTP verification at signup; invited users have none. */
+    mobile: { type: String },
+    mobileVerifiedAt: { type: Date },
     status: { type: String, enum: ["active", "invited", "suspended"], default: "active" },
     /** Platform-level role (PLATFORM_SUPER_ADMIN or PLATFORM_SUPPORT). Never assignable through org APIs. */
     platformRole: { type: String, enum: ["PLATFORM_SUPER_ADMIN", "PLATFORM_SUPPORT"] },
@@ -22,6 +25,7 @@ const userSchema = new Schema(
   { ...baseSchemaOptions(["passwordHash", "inviteTokenHash", "inviteExpiresAt", "resetTokenHash", "resetExpiresAt"]), collection: "users" }
 );
 
+userSchema.index({ mobile: 1 }, { unique: true, sparse: true });
 userSchema.index({ inviteTokenHash: 1 }, { sparse: true });
 userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 

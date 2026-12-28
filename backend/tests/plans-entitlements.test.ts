@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { EventGuest } from "../src/modules/guests/model";
-import { app, createApprovedTemplate, createUser, login, setupTenant, useTestDatabase } from "./helpers";
+import { app, createApprovedTemplate, createUser, login, setupTenant, signupOtp, useTestDatabase } from "./helpers";
 
 useTestDatabase();
 
@@ -70,6 +70,8 @@ describe("plans, public signup, and entitlements", () => {
       ownerName: "Bot",
       email: "bot@spam.test",
       password: "Password123!",
+      mobile: "9876500001",
+      otp: "000000",
       website: "https://spam.example",
     });
     expect(spam.status).toBe(422);
@@ -81,6 +83,7 @@ describe("plans, public signup, and entitlements", () => {
       email: "riya@kapoor.test",
       password: "Password123!",
       planId: tightPlan.id,
+      ...(await signupOtp("9876500002")),
     });
     expect(signup.status).toBe(201);
     expect(signup.body.data.subscription.status).toBe("pending_payment");

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Errors } from "../../common/errors/app-error";
+import { env } from "../../config/env";
 import { hashPassword } from "../auth/password";
 type AuthContext = NonNullable<Express.Request["auth"]>;
 import { Subscription } from "../billing/model";
@@ -68,8 +69,9 @@ export async function createTicket(
     getEntitlements(auth.organizationId),
     Subscription.findOne({ organizationId: auth.organizationId }).lean(),
   ]);
-  if (!entitlements.isActive) {
-    throw Errors.forbidden("An active plan is required to raise a support ticket. Please activate a plan first.");
+  const canRaise = entitlements.isActive || input.category === "billing_credits" || env.NODE_ENV !== "production";
+  if (!canRaise) {
+    throw Errors.forbidden("An active plan is required to raise a feature support ticket. You can still raise a Billing & Credits ticket.");
   }
 
   const now = new Date();
