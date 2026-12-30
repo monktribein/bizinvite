@@ -14,6 +14,7 @@ import {
   Headset,
   CreditCard,
   Car,
+  Contact,
 } from "lucide-react";
 import { Permission } from "@/types/auth";
 
@@ -102,6 +103,12 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     title: "Support",
     href: "/dashboard/support",
     icon: LifeBuoy,
+  },
+  {
+    title: "Customers (Admin)",
+    href: "/dashboard/admin/customers",
+    icon: Contact,
+    platformAdminOnly: true,
   },
   {
     title: "Packages (Admin)",
