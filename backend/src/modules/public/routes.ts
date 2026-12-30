@@ -112,8 +112,8 @@ publicRouter.get("/packages/:id", async (req, res) => {
 });
 
 publicRouter.post("/signup/send-otp", signupOtpRateLimit, async (req, res) => {
-  const { mobile } = z.object({ mobile: mobileSchema }).parse(req.body);
-  sendSuccess(req, res, await sendSignupOtp(mobile), { message: "Verification code sent" });
+  const { email } = signupSchema.pick({ email: true }).parse(req.body);
+  sendSuccess(req, res, await sendSignupOtp(email), { message: "Verification code sent" });
 });
 
 publicRouter.post("/signup", authRateLimit, async (req, res) => {
@@ -137,8 +137,7 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
   if (!plan) throw Errors.notFound("Plan");
 
   // Verified last, so a problem with the other fields does not use up the code.
-  await verifySignupOtp(body.mobile, body.otp);
-  // Checked after verification so only the number's owner learns that it is registered.
+  await verifySignupOtp(body.email, body.otp);
   if (await User.exists({ mobile: body.mobile })) {
     throw Errors.conflict("An account with this mobile number already exists");
   }
@@ -162,7 +161,7 @@ publicRouter.post("/signup", authRateLimit, async (req, res) => {
     email: body.email,
     name: body.ownerName,
     mobile: body.mobile,
-    mobileVerifiedAt: new Date(),
+    emailVerifiedAt: new Date(),
     passwordHash: await hashPassword(body.password),
     status: "active",
     defaultOrganizationId: org._id,

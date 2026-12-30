@@ -1,13 +1,13 @@
 import { FeatureDevStatus, FeatureMaster, Package, PackageCategory, PackageFeature, PackageVersion } from "./package.model";
 
 const CATEGORIES = [
-  { code: "WED", name: "Aamantra Wedding™", billingModel: "Per wedding", status: "active", sortOrder: 1 },
-  { code: "PTY", name: "Aamantra Celebration™", billingModel: "Per event", status: "active", sortOrder: 2 },
-  { code: "FAM", name: "Aamantra Family™", billingModel: "Annual", status: "configurable", sortOrder: 3 },
-  { code: "PRO", name: "Aamantra Pro™", billingModel: "Monthly / Annual", status: "configurable", sortOrder: 4 },
-  { code: "COR", name: "Aamantra Corporate™", billingModel: "Per event / Subscription", status: "future", sortOrder: 5 },
-  { code: "SPR", name: "Aamantra Spiritual™", billingModel: "Per event / Subscription", status: "future", sortOrder: 6 },
-  { code: "CON", name: "Aamantra Concierge™", billingModel: "Managed-service add-on", status: "configurable", sortOrder: 7 },
+  { code: "WED", name: "NimantranAI Wedding", billingModel: "Per wedding", status: "active", sortOrder: 1 },
+  { code: "PTY", name: "NimantranAI Celebration", billingModel: "Per event", status: "active", sortOrder: 2 },
+  { code: "FAM", name: "NimantranAI Family", billingModel: "Annual", status: "configurable", sortOrder: 3 },
+  { code: "PRO", name: "NimantranAI Pro", billingModel: "Monthly / Annual", status: "configurable", sortOrder: 4 },
+  { code: "COR", name: "NimantranAI Corporate", billingModel: "Per event / Subscription", status: "future", sortOrder: 5 },
+  { code: "SPR", name: "NimantranAI Spiritual", billingModel: "Per event / Subscription", status: "future", sortOrder: 6 },
+  { code: "CON", name: "NimantranAI Concierge", billingModel: "Managed-service add-on", status: "configurable", sortOrder: 7 },
 ] as const;
 
 const FEATURES: Array<{ key: string; name: string; category: string; developmentStatus: FeatureDevStatus }> = [
@@ -218,6 +218,13 @@ export async function ensurePackageCatalogSeeded(): Promise<void> {
 
   for (const cat of CATEGORIES) {
     await PackageCategory.updateOne({ code: cat.code }, { $setOnInsert: cat }, { upsert: true });
+    // Databases seeded earlier keep their names through $setOnInsert. Matching only the exact old
+    // names (old brand and/or trademark sign) leaves any other rename alone.
+    const oldBrand = cat.name.replace("NimantranAI", "Aamantra");
+    await PackageCategory.updateOne(
+      { code: cat.code, name: { $in: [oldBrand, `${oldBrand}\u2122`, `${cat.name}\u2122`] } },
+      { $set: { name: cat.name } }
+    );
   }
 
   for (let i = 0; i < FEATURES.length; i += 1) {

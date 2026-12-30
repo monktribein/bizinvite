@@ -71,7 +71,7 @@ export function renderInvitationCardSvg(input: CardRenderInput): Buffer {
   const dateLine = escapeXml([input.eventDate, input.eventTime].filter(Boolean).join(" · "));
   const venue = escapeXml(input.venue || "");
   const sessions = escapeXml(input.sessionsSummary || "");
-  const footer = escapeXml(input.footerText || "Aamantra™ Digital Invitation");
+  const footer = escapeXml(input.footerText || "NimantranAI Digital Invitation");
 
   const hasImageArtwork =
     Boolean(input.artworkBase64) &&

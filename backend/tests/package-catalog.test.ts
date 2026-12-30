@@ -26,6 +26,14 @@ describe("Package Catalog, Versioning & Feature Master (Phase 1)", () => {
     expect(codes).not.toContain("WED-06");
   });
 
+  it("renames categories stored under the old brand name", async () => {
+    await request(app).get("/api/v1/public/packages/categories").expect(200);
+    await PackageCategory.updateOne({ code: "WED" }, { name: "Aamantra Wedding™" });
+    resetPackageSeedCache();
+    const res = await request(app).get("/api/v1/public/packages/categories").expect(200);
+    expect(res.body.data[0].name).toBe("NimantranAI Wedding");
+  });
+
   it("loads public details, preserves the selected version at signup and rejects retired categories", async () => {
     const catalog = await request(app).get("/api/v1/public/packages?category=PTY").expect(200);
     const pkg = catalog.body.data[0];
@@ -34,8 +42,8 @@ describe("Package Catalog, Versioning & Feature Master (Phase 1)", () => {
     expect(details.body.data.version.id).toBe(pkg.version.id);
     expect(details.body.data.features).toEqual(expect.arrayContaining(pkg.features));
 
-    const form = { organizationName: "Test events", ownerName: "Test Owner", email: "test@events.test",
-      password: "Password123!", packageId: pkg.id, ...(await signupOtp("9876500003")) };
+    const form = { organizationName: "Test events", ownerName: "Test Owner",
+      password: "Password123!", packageId: pkg.id, ...(await signupOtp("test@events.test", "9876500003")) };
     const signup = await request(app).post("/api/v1/public/signup").send(form).expect(201);
     expect(signup.body.data.subscription).toMatchObject({
       status: "pending_payment", selectedPackageId: pkg.id, selectedPackageVersionId: pkg.version.id,

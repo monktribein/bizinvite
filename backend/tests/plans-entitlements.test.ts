@@ -80,10 +80,9 @@ describe("plans, public signup, and entitlements", () => {
     const signup = await request(app).post("/api/v1/public/signup").send({
       organizationName: "Kapoor Weddings",
       ownerName: "Riya Kapoor",
-      email: "riya@kapoor.test",
       password: "Password123!",
       planId: tightPlan.id,
-      ...(await signupOtp("9876500002")),
+      ...(await signupOtp("riya@kapoor.test", "9876500002")),
     });
     expect(signup.status).toBe(201);
     expect(signup.body.data.subscription.status).toBe("pending_payment");

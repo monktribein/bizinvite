@@ -143,7 +143,7 @@ export async function createApprovedTemplate(organizationId: string, overrides: 
 }
 
 /** Requests a signup OTP (returned in the response in test dry-run) and gives the fields signup needs. */
-export async function signupOtp(mobile: string): Promise<{ mobile: string; otp: string }> {
-  const res = await request(app).post("/api/v1/public/signup/send-otp").send({ mobile }).expect(200);
-  return { mobile, otp: res.body.data.devCode as string };
+export async function signupOtp(email: string, mobile: string): Promise<{ email: string; mobile: string; otp: string }> {
+  const res = await request(app).post("/api/v1/public/signup/send-otp").send({ email }).expect(200);
+  return { email, mobile, otp: res.body.data.devCode as string };
 }

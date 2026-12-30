@@ -187,9 +187,9 @@ async function main() {
       approvalStatus: "APPROVED",
       source: "local",
       headerType: "TEXT",
-      headerContent: "Aamantra™ Invitation",
+      headerContent: "NimantranAI Invitation",
       body: "Namaste {{1}}! You are cordially invited to {{2}} on {{3}} at {{4}}. Please confirm your RSVP.",
-      footerText: "Aamantra™ Event Concierge",
+      footerText: "NimantranAI Event Concierge",
       variables: ["guest_name", "event_name", "event_date", "venue"],
       variableMappings: [
         { position: 1, field: "guest_name" },
