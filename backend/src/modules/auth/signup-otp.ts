@@ -48,7 +48,15 @@ export async function sendSignupOtp(email: string): Promise<{ expiresIn: number;
   const dryRun = !env.RESEND_API_KEY || !env.EMAIL_FROM;
   // A production server that cannot deliver codes must fail, never hand them to the browser.
   if (env.NODE_ENV === "production" && dryRun) {
-    logger.error("Signup OTP cannot be sent: RESEND_API_KEY or EMAIL_FROM is not configured");
+    // Names and yes/no only, never values: shows a missing or misspelled variable.
+    logger.error(
+      {
+        hasResendApiKey: Boolean(env.RESEND_API_KEY),
+        hasEmailFrom: Boolean(env.EMAIL_FROM),
+        similarNames: Object.keys(process.env).filter((name) => /resend|email/i.test(name)).map((name) => JSON.stringify(name)),
+      },
+      "Signup OTP cannot be sent: RESEND_API_KEY or EMAIL_FROM is not configured"
+    );
     throw unavailable("Email verification is temporarily unavailable. Please contact support.");
   }
 
