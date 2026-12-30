@@ -12,7 +12,7 @@ export default function HowItWorksPage() {
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 space-y-10">
       <div className="text-center space-y-3">
         <h1 className="font-[family-name:var(--font-cinzel)] text-3xl sm:text-4xl font-bold text-[#8c6239]">
-          How Aamantra Works
+          How NimantranAI Works
         </h1>
         <p className="text-lg text-[#3a2e26]/85">From event setup to welcoming your guests in five clear steps.</p>
       </div>

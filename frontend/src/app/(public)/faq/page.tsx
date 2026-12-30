@@ -4,7 +4,7 @@ import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "FAQ — NimantranAI",
-  description: "Frequently asked questions about Aamantra invitations, WhatsApp delivery, function-wise RSVP, and logistics.",
+  description: "Frequently asked questions about NimantranAI invitations, WhatsApp delivery, function-wise RSVP, and logistics.",
 };
 
 export default function FaqPage() {

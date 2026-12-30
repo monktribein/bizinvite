@@ -4,7 +4,7 @@ import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "Event Types — NimantranAI",
-  description: "Aamantra supports Weddings, Corporate Conferences, and Spiritual Programmes on one configurable platform.",
+  description: "NimantranAI supports Weddings, Corporate Conferences, and Spiritual Programmes on one configurable platform.",
 };
 
 export default function EventsPage() {

@@ -3,7 +3,7 @@ import { SITE_CONTENT } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "Features — NimantranAI",
-  description: "Explore Aamantra invitations, WhatsApp delivery, function-wise RSVP, reminders, logistics, QR passes, and reports.",
+  description: "Explore NimantranAI invitations, WhatsApp delivery, function-wise RSVP, reminders, logistics, QR passes, and reports.",
 };
 
 export default function FeaturesPage() {

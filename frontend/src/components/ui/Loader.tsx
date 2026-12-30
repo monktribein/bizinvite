@@ -38,7 +38,8 @@ export function ContentLoader({ label = "Loading..." }: { label?: string }) {
   );
 }
 
-// Circular loader shown in the middle of the screen during page navigation and any API request
+// Circular loader shown during page navigation and form submissions, plus data requests inside the dashboard.
+// Public pages render without their data, so a slow (cold-starting) API must not cover them.
 export function GlobalLoader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -68,7 +69,7 @@ export function GlobalLoader() {
   useEffect(() => () => setNavigatingFrom(null), [currentUrl]);
 
   const navigating = navigatingFrom !== null && navigatingFrom === currentUrl;
-  const active = navigating || isFetching > 0 || isMutating > 0;
+  const active = navigating || isMutating > 0 || (pathname.startsWith("/dashboard") && isFetching > 0);
 
   // Short delay so quick requests don't flash the loader
   useEffect(() => {

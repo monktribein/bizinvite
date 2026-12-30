@@ -45,7 +45,7 @@ function SignupFormInner() {
     setSendingOtp(true);
     setError(null);
     try {
-      const { data: result } = await billingPackageApi.sendSignupOtp(form.mobile);
+      const { data: result } = await billingPackageApi.sendSignupOtp(form.email);
       setOtpSent(true);
       setResendIn(result.resendIn);
       setDevCode(result.devCode ?? null);
@@ -59,7 +59,7 @@ function SignupFormInner() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otpSent) {
-      setError("Verify your mobile number: tap Send OTP first.");
+      setError("Verify your email: tap Send OTP first.");
       return;
     }
     setSubmitting(true);
@@ -132,39 +132,21 @@ function SignupFormInner() {
             <label htmlFor={`${uid}-email`} className="block text-xs font-semibold text-[#3a2e26]">
               Email Address <span aria-hidden="true">*</span>
             </label>
-            <input
-              id={`${uid}-email`}
-              name="email"
-              required
-              type="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="next"
-              placeholder="you@example.com"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor={`${uid}-mobile`} className="block text-xs font-semibold text-[#3a2e26]">
-              Mobile Number (WhatsApp) <span aria-hidden="true">*</span>
-            </label>
             <div className="flex gap-2">
               <input
-                id={`${uid}-mobile`}
-                name="mobile"
+                id={`${uid}-email`}
+                name="email"
                 required
-                type="tel"
-                autoComplete="tel"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 enterKeyHint="next"
-                placeholder="98765 43210"
-                value={form.mobile}
+                placeholder="you@example.com"
+                value={form.email}
                 onChange={(e) => {
-                  // A code belongs to one number: editing it starts verification again.
-                  setForm({ ...form, mobile: e.target.value, otp: "" });
+                  // A code belongs to one address: editing it starts verification again.
+                  setForm({ ...form, email: e.target.value, otp: "" });
                   setOtpSent(false);
                   setResendIn(0);
                   setDevCode(null);
@@ -174,7 +156,7 @@ function SignupFormInner() {
               <button
                 type="button"
                 onClick={handleSendOtp}
-                disabled={sendingOtp || resendIn > 0 || !form.mobile.trim()}
+                disabled={sendingOtp || resendIn > 0 || !form.email.trim()}
                 className="shrink-0 rounded-lg border border-[#8c6239] px-3 text-xs font-semibold text-[#8c6239] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
               >
                 {sendingOtp ? "Sending..." : resendIn > 0 ? `Resend in ${resendIn}s` : otpSent ? "Resend OTP" : "Send OTP"}
@@ -201,10 +183,28 @@ function SignupFormInner() {
                 className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239] tracking-[6px]"
               />
               <p role="status" className="text-[11px] text-[#3a2e26]/70">
-                Sent to your WhatsApp. Valid for 5 minutes.{devCode && ` Development code: ${devCode}`}
+                Sent to your email. Valid for 5 minutes.{devCode && ` Development code: ${devCode}`}
               </p>
             </div>
           )}
+
+          <div className="space-y-1">
+            <label htmlFor={`${uid}-mobile`} className="block text-xs font-semibold text-[#3a2e26]">
+              Mobile Number <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id={`${uid}-mobile`}
+              name="mobile"
+              required
+              type="tel"
+              autoComplete="tel"
+              enterKeyHint="next"
+              placeholder="98765 43210"
+              value={form.mobile}
+              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+              className="w-full rounded-lg border border-[#c59d5f]/60 bg-[#fcf9f2] px-3.5 py-2.5 text-base text-[#3a2e26] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8c6239]"
+            />
+          </div>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">

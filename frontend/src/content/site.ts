@@ -105,7 +105,7 @@ export const SITE_CONTENT = {
   eventTypes: [
     {
       id: "wedding",
-      title: "Aamantra Wedding",
+      title: "NimantranAI Wedding",
       subtitle: "Multi-function family celebrations",
       description:
         "Manage multi-day celebrations with per-function guest lists, companion counts, rooming lists, and airport/station pickup coordination.",
@@ -113,7 +113,7 @@ export const SITE_CONTENT = {
     },
     {
       id: "corporate",
-      title: "Aamantra Corporate",
+      title: "NimantranAI Corporate",
       subtitle: "Conferences, summits & launches",
       description:
         "Invite delegates and VIP speakers, track session-level attendance, issue scannable QR entry passes, and export post-event reports.",
@@ -121,7 +121,7 @@ export const SITE_CONTENT = {
     },
     {
       id: "spiritual",
-      title: "Aamantra Spiritual",
+      title: "NimantranAI Spiritual",
       subtitle: "Katha, satsang & religious gatherings",
       description:
         "Coordinate large devotee lists across multi-day programmes with clear daily schedules, venue map links, and morning attendance confirmations.",
@@ -257,9 +257,9 @@ export const SITE_CONTENT = {
         "Yes. For multi-function events like Mehendi, Haldi, Jaimala, and Reception, guests can confirm or decline each function individually along with adult and children counts.",
     },
     {
-      question: "Does Aamantra use the official WhatsApp Business API?",
+      question: "Does NimantranAI use the official WhatsApp Business API?",
       answer:
-        "Yes. Aamantra integrates only with the official Meta WhatsApp Business Cloud API using approved templates, webhook delivery tracking, and automatic opt-out compliance.",
+        "Yes. NimantranAI integrates only with the official Meta WhatsApp Business Cloud API using approved templates, webhook delivery tracking, and automatic opt-out compliance.",
     },
     {
       question: "Can we use our own invitation card image?",

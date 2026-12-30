@@ -15,8 +15,8 @@ export const billingPackageApi = {
     apiClient.get<PublicPackage[]>(`/api/v1/public/packages${category ? `?category=${encodeURIComponent(category)}` : ""}`),
   getPublicPackage: (id: string) =>
     apiClient.get<PublicPackage>(`/api/v1/public/packages/${encodeURIComponent(id)}`),
-  sendSignupOtp: (mobile: string) =>
-    apiClient.post<{ expiresIn: number; resendIn: number; devCode?: string }>("/api/v1/public/signup/send-otp", { mobile }),
+  sendSignupOtp: (email: string) =>
+    apiClient.post<{ expiresIn: number; resendIn: number; devCode?: string }>("/api/v1/public/signup/send-otp", { email }),
   publicSignup: (payload: {
     mobile: string;
     otp: string;
