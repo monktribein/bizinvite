@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requirePermission, requirePlatformAdmin } from "../../middleware/rbac";
 import * as controller from "./controller";
 import * as packageController from "./package.controller";
+import * as customers from "./customers.admin";
 
 /** Mounted behind authenticate + resolveTenant. */
 export const billingRouter = Router();
@@ -35,6 +36,10 @@ billingRouter.post("/admin/coupons", requirePlatformAdmin, controller.createCoup
 billingRouter.get("/admin/commercial-reports", requirePlatformAdmin, controller.commercialReports);
 billingRouter.get("/admin/commercial-reports/export", requirePlatformAdmin, controller.exportCommercialReports);
 billingRouter.get("/admin/organizations", requirePlatformAdmin, controller.listAdminOrganizations);
+billingRouter.patch("/admin/organizations/:orgId/contact", requirePlatformAdmin, customers.updateContact);
+billingRouter.patch("/admin/organizations/:orgId/status", requirePlatformAdmin, customers.updateStatus);
+billingRouter.put("/admin/organizations/:orgId/plan", requirePlatformAdmin, customers.updatePlan);
+billingRouter.post("/admin/organizations/:orgId/delete", requirePlatformAdmin, customers.deleteCustomer);
 billingRouter.post("/admin/organizations/:orgId/grant-test-plan", requirePlatformAdmin, controller.grantTestPlan);
 billingRouter.patch("/admin/organizations/:orgId/feature-overrides", requirePlatformAdmin, controller.updateOrgFeatureOverrides);
 

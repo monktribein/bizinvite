@@ -3,6 +3,7 @@ import { Errors } from "../common/errors/app-error";
 import type { Role } from "../common/constants/roles";
 import { verifyAccessToken } from "../modules/auth/tokens";
 import { userRepository } from "../modules/users/repository";
+import { Organization } from "../modules/organizations/model";
 
 /**
  * Verifies the Bearer access token, then reloads the user and membership from the
@@ -32,6 +33,9 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     const membership = await userRepository.findMembership(claims.org, user.id);
     if (!membership || membership.status !== "active") throw Errors.unauthorized("Organization access has been removed");
     role = membership.role as Role;
+    if (await Organization.exists({ _id: claims.org, status: "suspended" })) {
+      throw Errors.unauthorized("This account has been deactivated");
+    }
   }
 
   req.auth = {

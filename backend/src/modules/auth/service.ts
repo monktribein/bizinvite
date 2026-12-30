@@ -129,6 +129,9 @@ export async function login(
 
   const membership = await resolveSessionMembership(user, input.organizationId);
   const organizationId = membership ? String(membership.organizationId) : (input.organizationId ?? null);
+  if (!user.platformRole && (await Organization.exists({ _id: organizationId, status: "suspended" }))) {
+    throw Errors.forbidden("This account has been deactivated. Please contact support.");
+  }
 
   const tokens = await issueTokens(user.id, organizationId, client);
   user.lastLoginAt = new Date();

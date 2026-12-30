@@ -91,7 +91,7 @@ export async function listAdminOrganizations() {
     Package.find().select("name").lean(),
   ]);
   const users = await User.find({ _id: { $in: owners.map((m) => m.userId) } })
-    .select("name email mobile")
+    .select("name email mobile platformRole")
     .lean();
 
   const subByOrg = new Map(subs.map((s) => [String(s.organizationId), s]));
@@ -120,6 +120,9 @@ export async function listAdminOrganizations() {
       id,
       name: o.name,
       slug: o.slug,
+      orgStatus: o.status,
+      isPlatformAccount: Boolean(owner?.platformRole),
+      packageId: snap?.packageId ? String(snap.packageId) : null,
       registeredAt: (o as { createdAt?: Date }).createdAt ?? null,
       ownerName: owner?.name ?? null,
       ownerEmail: owner?.email ?? null,
