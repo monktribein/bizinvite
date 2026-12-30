@@ -2,6 +2,7 @@ import { env } from "../../config/env";
 import { Errors } from "../../common/errors/app-error";
 import { CROSS_TENANT } from "../../common/utils/model";
 import { Organization } from "../organizations/model";
+import { Membership, User } from "../users/model";
 import { CreditWallet } from "./credit.model";
 import { allocateCredits } from "./credit.service";
 import { createEntitlementSnapshot } from "./entitlements.service";
@@ -80,30 +81,66 @@ export async function exportCommercialReportCsv() {
 }
 
 export async function listAdminOrganizations() {
-  const [orgs, subs, wallets, snapshots] = await Promise.all([
-    Organization.find().sort({ createdAt: -1 }).limit(100).lean(),
+  const [orgs, subs, wallets, snapshots, owners, paidOrders, packages] = await Promise.all([
+    Organization.find().sort({ createdAt: -1 }).limit(1000).lean(),
     Subscription.find().setOptions(CROSS_TENANT).lean(),
     CreditWallet.find().setOptions(CROSS_TENANT).lean(),
     SubscriptionEntitlementSnapshot.find().lean(),
+    Membership.find({ role: "ORGANIZATION_OWNER" }).setOptions(CROSS_TENANT).lean(),
+    Order.find({ status: "PAID" }).setOptions(CROSS_TENANT).lean(),
+    Package.find().select("name").lean(),
   ]);
+  const users = await User.find({ _id: { $in: owners.map((m) => m.userId) } })
+    .select("name email mobile")
+    .lean();
 
   const subByOrg = new Map(subs.map((s) => [String(s.organizationId), s]));
   const walletByOrg = new Map(wallets.map((w) => [String(w.organizationId), w]));
   const snapByOrg = new Map(snapshots.map((sn) => [String(sn.organizationId), sn]));
+  const userById = new Map(users.map((u) => [String(u._id), u]));
+  const ownerByOrg = new Map(owners.map((m) => [String(m.organizationId), userById.get(String(m.userId))]));
+  const packageNames = new Map(packages.map((p) => [String(p._id), p.name]));
+  const paidByOrg = new Map<string, number>();
+  for (const order of paidOrders) {
+    const key = String(order.organizationId);
+    paidByOrg.set(key, (paidByOrg.get(key) ?? 0) + (order.totalPaise ?? 0));
+  }
 
+  const now = new Date();
   return orgs.map((o) => {
     const id = String(o._id);
     const sub = subByOrg.get(id);
     const wallet = walletByOrg.get(id);
     const snap = snapByOrg.get(id);
+    const owner = ownerByOrg.get(id);
+    const status = sub?.status ?? "none";
+    // Signup creates a placeholder period, so dates mean nothing until a plan is activated.
+    const activated = Boolean(sub) && status !== "pending_payment";
     return {
       id,
       name: o.name,
       slug: o.slug,
-      subscriptionStatus: sub?.status ?? "none",
+      registeredAt: (o as { createdAt?: Date }).createdAt ?? null,
+      ownerName: owner?.name ?? null,
+      ownerEmail: owner?.email ?? null,
+      ownerMobile: owner?.mobile ?? null,
+      subscriptionStatus: status,
       subscriptionSource: sub?.source ?? "none",
+      planState:
+        status === "none" || status === "pending_payment"
+          ? ("not_purchased" as const)
+          : (status === "active" || status === "trialing") && sub!.currentPeriodEnd >= now
+            ? ("active" as const)
+            : ("expired" as const),
+      periodStart: activated ? sub!.currentPeriodStart : null,
+      periodEnd: activated ? sub!.currentPeriodEnd : null,
+      selectedPackageName: sub?.selectedPackageId ? (packageNames.get(String(sub.selectedPackageId)) ?? null) : null,
       packageCode: snap?.packageCode ?? null,
       packageName: snap?.packageName ?? null,
+      planPricePaise: snap?.purchasePricePaise ?? null,
+      totalPaidPaise: paidByOrg.get(id) ?? 0,
+      maxEvents: snap?.limits?.maxEvents ?? null,
+      maxGuestContacts: snap?.limits?.maxGuestContacts ?? null,
       availableCredits: wallet?.availableBalance ?? 0,
       grantedFeatures: snap?.grantedFeatures ?? [],
       revokedFeatures: snap?.revokedFeatures ?? [],
