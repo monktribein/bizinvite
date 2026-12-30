@@ -207,6 +207,10 @@ class ApiClient {
     });
   }
 
+  public put<T>(endpoint: string, body?: unknown) {
+    return this.request<T>(endpoint, { method: "PUT", body: body ? JSON.stringify(body) : undefined });
+  }
+
   public patch<T>(endpoint: string, body?: unknown) {
     return this.request<T>(endpoint, {
       method: "PATCH",

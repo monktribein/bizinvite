@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth/context";
 import { apiClient } from "@/lib/api/client";
 import { Badge } from "@/components/ui/Badge";
@@ -9,11 +11,15 @@ import { Input } from "@/components/ui/Input";
 import { ContentLoader } from "@/components/ui/Loader";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
 import { formatPaiseToInr } from "@/types/billing";
+import { CustomerActionModal, type CustomerAction } from "./CustomerActions";
 
 type PlanState = "active" | "not_purchased" | "expired";
 
-interface Customer {
+export interface Customer {
   id: string;
+  orgStatus: "active" | "suspended";
+  isPlatformAccount: boolean;
+  packageId: string | null;
   name: string;
   registeredAt: string | null;
   ownerName: string | null;
@@ -33,12 +39,16 @@ interface Customer {
   availableCredits: number;
 }
 
-const TABS: Array<{ key: PlanState | "all"; label: string }> = [
+const TABS: Array<{ key: PlanState | "all" | "suspended"; label: string }> = [
   { key: "all", label: "All" },
   { key: "active", label: "Active plan" },
   { key: "not_purchased", label: "Not purchased" },
   { key: "expired", label: "Expired" },
+  { key: "suspended", label: "Deactivated" },
 ];
+
+const inTab = (c: Customer, tab: PlanState | "all" | "suspended") =>
+  tab === "all" || (tab === "suspended" ? c.orgStatus === "suspended" : c.planState === tab);
 
 const BADGE = {
   active: { variant: "success", label: "Active" },
@@ -52,9 +62,10 @@ const date = (value: string | null) =>
 export default function AdminCustomersPage() {
   const { user } = useAuth();
   const isPlatformAdmin = user?.role === "PLATFORM_SUPER_ADMIN";
-  const [tab, setTab] = useState<PlanState | "all">("all");
+  const [tab, setTab] = useState<PlanState | "all" | "suspended">("all");
+  const [action, setAction] = useState<{ type: CustomerAction; customer: Customer } | null>(null);
   const [search, setSearch] = useState("");
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin-customers"],
     enabled: isPlatformAdmin,
     queryFn: async () => (await apiClient.get<Customer[]>("/api/v1/billing/admin/organizations")).data ?? [],
@@ -72,12 +83,18 @@ export default function AdminCustomersPage() {
   const term = search.trim().toLowerCase();
   const rows = customers.filter(
     (c) =>
-      (tab === "all" || c.planState === tab) &&
+      inTab(c, tab) &&
       (!term || [c.name, c.ownerName, c.ownerEmail, c.ownerMobile].some((v) => v?.toLowerCase().includes(term)))
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 p-4 sm:p-6">
+      <Link
+        href="/dashboard"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9cfc1] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#FBF7EF]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back
+      </Link>
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Customers</h1>
         <p className="text-sm text-slate-600">Everyone who has registered, and their plan.</p>
@@ -95,7 +112,7 @@ export default function AdminCustomersPage() {
                 tab === t.key ? "border-[#780B2C] bg-[#780B2C] text-white" : "border-[#d9cfc1] bg-white text-slate-700"
               }`}
             >
-              {t.label} ({t.key === "all" ? customers.length : customers.filter((c) => c.planState === t.key).length})
+              {t.label} ({customers.filter((c) => inTab(c, t.key)).length})
             </button>
           ))}
         </div>
@@ -115,6 +132,7 @@ export default function AdminCustomersPage() {
             {["Customer", "Contact", "Registered", "Status", "Plan", "Validity", "Limits", "Credits", "Total paid"].map((h) => (
               <TableHead key={h}>{h}</TableHead>
             ))}
+            <TableHead className="sticky right-0 bg-[#FBF7EF]">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -131,6 +149,11 @@ export default function AdminCustomersPage() {
               <TableCell className="whitespace-nowrap">{date(c.registeredAt)}</TableCell>
               <TableCell>
                 <Badge variant={BADGE[c.planState].variant}>{BADGE[c.planState].label}</Badge>
+                {c.orgStatus === "suspended" && (
+                  <div className="mt-1">
+                    <Badge variant="danger">Deactivated</Badge>
+                  </div>
+                )}
               </TableCell>
               <TableCell>
                 {c.packageName ? (
@@ -155,15 +178,58 @@ export default function AdminCustomersPage() {
               </TableCell>
               <TableCell>{c.availableCredits}</TableCell>
               <TableCell>{c.totalPaidPaise ? formatPaiseToInr(c.totalPaidPaise) : "₹0"}</TableCell>
+              <TableCell className="sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
+                {c.isPlatformAccount ? (
+                  <span className="text-slate-500">Platform account</span>
+                ) : (
+                  <div className="grid w-36 grid-cols-2 gap-1">
+                    {(
+                      [
+                        ["contact", "Contact"],
+                        ["plan", "Plan"],
+                        ["status", c.orgStatus === "suspended" ? "Activate" : "Deactivate"],
+                        ["delete", "Delete"],
+                      ] as const
+                    ).map(([type, label]) => (
+                      <button
+                        key={type}
+                        type="button"
+                        aria-label={`${label}: ${c.name}`}
+                        onClick={() => setAction({ type, customer: c })}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                          type === "delete"
+                            ? "border-rose-200 text-rose-700 hover:bg-rose-50"
+                            : "border-[#d9cfc1] text-slate-700 hover:bg-[#FBF7EF]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </TableCell>
             </TableRow>
           ))}
           {rows.length === 0 && (
             <TableRow>
-              <TableCell colSpan={9} className="py-10 text-center text-slate-500">No customers found</TableCell>
+              <TableCell colSpan={10} className="py-10 text-center text-slate-500">No customers found</TableCell>
             </TableRow>
           )}
         </TableBody>
       </Table>
+
+      {action && (
+        <CustomerActionModal
+          key={`${action.type}-${action.customer.id}`}
+          type={action.type}
+          customer={action.customer}
+          onClose={() => setAction(null)}
+          onDone={() => {
+            setAction(null);
+            void refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
