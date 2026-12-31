@@ -19,7 +19,7 @@ import { WhatsAppStatusBanner } from "@/components/campaigns/WhatsAppStatusBanne
 import { CardGalleryEditor } from "@/components/invitations/CardGalleryEditor";
 import { CAMPAIGN_STATUS_CONFIG } from "@/config/constants";
 import { formatDate } from "@/lib/utils/formatters";
-import { ApiError } from "@/lib/api/client";
+import { apiClient, ApiError } from "@/lib/api/client";
 import {
   CampaignGuestSelection,
   clearCampaignSelection,
@@ -241,11 +241,16 @@ export default function CampaignsPage() {
   const [campaignMedia, setCampaignMedia] = useState<CampaignMedia | null>(null);
   // Send each guest's QR entry pass with the invitation (issued by the backend at send time).
   const [includePass, setIncludePass] = useState(false);
-  const [cardMode, setCardMode] = useState<"builtin" | "upload">("builtin");
+  const [cardMode, setCardMode] = useState<"builtin" | "functions" | "upload">("builtin");
   const [showCardEditor, setShowCardEditor] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ url: string; type: CampaignMediaType; name: string } | null>(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState("");
+  // Spoken guest name added to an uploaded video (ElevenLabs).
+  const [sayName, setSayName] = useState(false);
+  const [voiceId, setVoiceId] = useState("");
+  const [voiceLanguage, setVoiceLanguage] = useState<"hi" | "en">("hi");
+  const [videoPreviewBusy, setVideoPreviewBusy] = useState(false);
 
   const clearMedia = () => {
     if (mediaPreview) URL.revokeObjectURL(mediaPreview.url);
@@ -313,7 +318,7 @@ export default function CampaignsPage() {
     ["IMAGE", "VIDEO", "DOCUMENT"].includes(selectedTemplate.headerType ?? "") &&
     !campaignMedia &&
     !selectedTemplate.headerMediaUrl &&
-    !(cardMode === "builtin" && selectedTemplate.headerType === "IMAGE") &&
+    !(cardMode !== "upload" && selectedTemplate.headerType === "IMAGE") &&
     !(includePass && selectedTemplate.headerType === "IMAGE");
 
   // How the QR pass reaches the guest: as the IMAGE header, or as the pass code / link in the text.
@@ -329,6 +334,26 @@ export default function CampaignsPage() {
   const [isResend, setIsResend] = useState(false);
   const [resendReason, setResendReason] = useState("");
   const effectiveIsResend = isResend || segmentChoice === "invited";
+
+  const previewNamedVideo = async () => {
+    if (!campaignMedia) return;
+    setMediaError("");
+    setVideoPreviewBusy(true);
+    try {
+      const res = await apiClient.post<Blob>("/api/v1/invitations/personalized-video/render", {
+        mediaId: campaignMedia.id,
+        guestName: "Rahul",
+        eventTitle: currentEvent?.name ?? "our celebration",
+        language: voiceLanguage,
+        voiceId: voiceId.trim() || undefined,
+      });
+      window.open(URL.createObjectURL(res.data), "_blank");
+    } catch (err) {
+      setMediaError(errorMessage(err, "Could not make the preview."));
+    } finally {
+      setVideoPreviewBusy(false);
+    }
+  };
 
   const submitCampaign = async (draft: boolean) => {
     if (!selectedTemplate || selectedTemplate.approvalStatus !== "APPROVED") {
@@ -357,7 +382,10 @@ export default function CampaignsPage() {
         templateId: selectedTemplate.id,
         mediaId: campaignMedia?.id,
         useBuiltInCard: cardMode === "builtin",
-        includePass,
+        perFunctionCards: cardMode === "functions" || undefined,
+        personalizedVideo:
+          sayName && campaignMedia?.type === "video" ? { voiceId: voiceId.trim() || undefined, language: voiceLanguage } : undefined,
+        includePass: includePass && cardMode !== "functions",
         isResend: effectiveIsResend || undefined,
         resendReason: effectiveIsResend ? resendReason.trim() : undefined,
         draft: draft || undefined,
@@ -1011,7 +1039,8 @@ export default function CampaignsPage() {
             <label className="flex items-start gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"
-                checked={includePass}
+                checked={includePass && cardMode !== "functions"}
+                disabled={cardMode === "functions"}
                 onChange={(e) => setIncludePass(e.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
               />
@@ -1024,7 +1053,7 @@ export default function CampaignsPage() {
                 </span>
               </span>
             </label>
-            {includePass && selectedTemplate && (
+            {includePass && cardMode !== "functions" && selectedTemplate && (
               <p className={`text-xs flex items-start gap-1 ${passUndeliverable ? "text-amber-700" : "text-slate-600"}`}>
                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                 {qrAsHeader
@@ -1066,6 +1095,22 @@ export default function CampaignsPage() {
                 <button
                   type="button"
                   role="radio"
+                  aria-checked={cardMode === "functions"}
+                  onClick={() => {
+                    setCardMode("functions");
+                    if (mediaPreview || campaignMedia) clearMedia();
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    cardMode === "functions"
+                      ? "border-rose-700 bg-rose-50 text-rose-900"
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  A Card per Function
+                </button>
+                <button
+                  type="button"
+                  role="radio"
                   aria-checked={cardMode === "upload"}
                   onClick={() => setCardMode("upload")}
                   className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
@@ -1079,7 +1124,12 @@ export default function CampaignsPage() {
               </div>
             </div>
 
-            {cardMode === "builtin" ? (
+            {cardMode === "functions" ? (
+              <p className="rounded-lg bg-rose-50 p-3 text-xs text-rose-900">
+                Each guest gets one WhatsApp message for every function they are invited to, with that function&apos;s card. A guest invited to 3
+                functions gets 3 messages. Upload your own artwork under Events → Edit. The template needs an IMAGE header.
+              </p>
+            ) : cardMode === "builtin" ? (
               <>
               <div className="rounded-xl bg-[#1f1916] p-3 flex items-center gap-3">
                 <div className="w-28 shrink-0 rounded-lg bg-[#fcf9f2] p-1.5 shadow">
@@ -1155,6 +1205,36 @@ export default function CampaignsPage() {
                     Attach an image or video
                     <input type="file" accept={MEDIA_ACCEPT} onChange={handleMediaSelected} className="hidden" />
                   </label>
+                )}
+
+                {campaignMedia?.type === "video" && (
+                  <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
+                    <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                      <input type="checkbox" checked={sayName} onChange={(e) => setSayName(e.target.checked)} />
+                      Say each guest&apos;s name before the video
+                    </label>
+                    {sayName && (
+                      <>
+                        <Input
+                          label="ElevenLabs Voice ID"
+                          value={voiceId}
+                          onChange={(e) => setVoiceId(e.target.value)}
+                          helperText="Paste the ID of your cloned voice; empty uses a stock voice"
+                        />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="flex items-center gap-1">
+                            <input type="radio" checked={voiceLanguage === "hi"} onChange={() => setVoiceLanguage("hi")} /> Hindi
+                          </label>
+                          <label className="flex items-center gap-1">
+                            <input type="radio" checked={voiceLanguage === "en"} onChange={() => setVoiceLanguage("en")} /> English
+                          </label>
+                          <Button type="button" variant="outline" size="sm" isLoading={videoPreviewBusy} onClick={() => void previewNamedVideo()}>
+                            Preview with a sample name
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
 
                 {mediaError && <p className="text-xs text-rose-600">{mediaError}</p>}

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Calendar, CheckCircle2, MapPin, Car, Hotel, Users, Globe, Loader2 } from "lucide-react";
+import { Calendar, CheckCircle2, MapPin, Car, Hotel, Users, Globe, Loader2, Phone } from "lucide-react";
 
 interface GuestFunction {
   id: string;
@@ -29,6 +29,7 @@ interface GuestPortalData {
     startDate: string;
     rsvpDeadline: string;
     venue?: { name?: string; address?: string; city?: string; googleMapsUrl?: string };
+    contactPersons?: Array<{ name: string; phone?: string }>;
     isPastDeadline: boolean;
   };
   functions: GuestFunction[];
@@ -55,6 +56,10 @@ interface GuestPortalData {
       driverName: string;
       driverPhone: string;
       vehicleType: string;
+      vehicleNumber?: string;
+      vehicleBrand?: string;
+      vehicleModel?: string;
+      hasVehiclePhoto?: boolean;
       pickupLocation: string;
       dropLocation: string;
       landingOrScheduledAt: string;
@@ -82,6 +87,8 @@ const COPY = {
     saved: "Your RSVP has been saved!",
     deadlinePassed: "RSVP deadline has passed. Please contact the organizer for changes.",
     mapLink: "Open Map",
+    invitation: "View invitation card",
+    care: "Customer care (tap to call)",
     yes: "Yes",
     no: "No",
   },
@@ -101,6 +108,8 @@ const COPY = {
     saved: "आपका RSVP सफलतापूर्वक सेव हो गया है!",
     deadlinePassed: "RSVP की अंतिम तिथि समाप्त हो गई है। बदलाव के लिए आयोजक से संपर्क करें।",
     mapLink: "मैप देखें",
+    invitation: "निमंत्रण कार्ड देखें",
+    care: "सहायता के लिए कॉल करें",
     yes: "हाँ",
     no: "नहीं",
   },
@@ -304,6 +313,24 @@ export default function GuestSelfServicePage() {
               )}
             </div>
           )}
+          {data.event.contactPersons?.some((c) => c.phone) && (
+            <div className="space-y-1.5 border-t border-amber-100 pt-3">
+              <p className="text-xs font-semibold text-slate-700">{t.care}</p>
+              <div className="flex flex-wrap gap-2">
+                {data.event.contactPersons
+                  .filter((c) => c.phone)
+                  .map((c) => (
+                    <a
+                      key={c.phone}
+                      href={`tel:${c.phone!.replace(/[^+\d]/g, "")}`}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <Phone className="w-3.5 h-3.5" /> {c.name}: {c.phone}
+                    </a>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {data.event.isPastDeadline && (
@@ -328,6 +355,7 @@ export default function GuestSelfServicePage() {
                           {new Date(fn.startTime).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                         </p>
                         {fn.venueName && <p className="text-xs text-slate-600 mt-0.5">{fn.venueName}</p>}
+                        {fn.venueAddress && <p className="text-xs text-slate-500">{fn.venueAddress}</p>}
                       </div>
                       {fn.googleMapsUrl && (
                         <a href={fn.googleMapsUrl} target="_blank" rel="noreferrer" className="text-xs text-amber-800 underline shrink-0">
@@ -335,6 +363,16 @@ export default function GuestSelfServicePage() {
                         </a>
                       )}
                     </div>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-semibold text-amber-800">{t.invitation}</summary>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/functions/${fn.id}/card`}
+                        alt={`${fn.name} invitation card`}
+                        loading="lazy"
+                        className="mt-2 w-full rounded-lg"
+                      />
+                    </details>
                     <div className="grid grid-cols-3 gap-2 pt-1">
                       {(["attending", "maybe", "declined"] as const).map((status) => (
                         <button
@@ -479,6 +517,23 @@ export default function GuestSelfServicePage() {
                         <p className="text-slate-600">
                           {trip.pickupLocation} → {trip.dropLocation} ({new Date(trip.landingOrScheduledAt).toLocaleString()})
                         </p>
+                        <div className="flex gap-3 items-center">
+                          {trip.hasVehiclePhoto && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/trips/${tid}/vehicle-photo`}
+                              alt="Your car"
+                              className="h-20 w-28 rounded-lg object-cover"
+                            />
+                          )}
+                          <div className="space-y-0.5 text-slate-700">
+                            <p className="font-semibold">{[trip.vehicleBrand, trip.vehicleModel].filter(Boolean).join(" ") || trip.vehicleType}</p>
+                            {trip.vehicleNumber && <p>{trip.vehicleNumber}</p>}
+                            <a href={`tel:${trip.driverPhone.replace(/[^+\d]/g, "")}`} className="font-semibold text-amber-800 underline">
+                              Call driver
+                            </a>
+                          </div>
+                        </div>
                         <div className="flex flex-wrap gap-2 pt-1">
                           {!trip.guestConfirmedPickupAt && (
                             <button

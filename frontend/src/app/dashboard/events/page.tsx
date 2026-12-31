@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { EditEventModal } from "@/components/events/EditEventModal";
 import { formatDate } from "@/lib/utils/formatters";
 import {
   Calendar,
@@ -111,6 +112,9 @@ export default function EventsPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<Event | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [careName, setCareName] = useState("");
+  const [carePhone, setCarePhone] = useState("");
 
   // New Event Form State
   const [eventName, setEventName] = useState("");
@@ -160,6 +164,8 @@ export default function EventsPage() {
     setCity("");
     setAddress("");
     setDressCode("");
+    setCareName("");
+    setCarePhone("");
     setCategory("wedding");
     setCustomCategory("");
     setCustomCategoryError("");
@@ -250,7 +256,9 @@ export default function EventsPage() {
       dressCode,
       sessions: newSessions,
       hosts: [{ name: "Organizing Committee", relationship: "Host" }],
-      contactPersons: [{ name: "Hospitality Lead", role: "Manager", phone: "+91 98200 11223" }],
+      contactPersons: carePhone.trim()
+        ? [{ name: careName.trim() || "Customer Care", role: "Customer Care", phone: carePhone.trim() }]
+        : [],
       languages: ["English", "Hindi"],
       checkInConfig: {
         allowMultipleEntries: true,
@@ -417,6 +425,11 @@ export default function EventsPage() {
                     >
                       View Details
                     </Button>
+                    {can("events:edit") && (
+                      <Button variant="outline" size="sm" className="text-xs shrink-0" onClick={() => setEditingEventId(evt.id)}>
+                        Edit
+                      </Button>
+                    )}
                     <Button
                       variant="secondary"
                       size="sm"
@@ -519,10 +532,25 @@ export default function EventsPage() {
               >
                 Set as Active Event
               </Button>
+              {can("events:edit") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ml-2"
+                  onClick={() => {
+                    setEditingEventId(selectedEventForDetail.id);
+                    setSelectedEventForDetail(null);
+                  }}
+                >
+                  Edit event &amp; functions
+                </Button>
+              )}
             </div>
           </div>
         </Modal>
       )}
+
+      {editingEventId && <EditEventModal eventId={editingEventId} onClose={() => setEditingEventId(null)} />}
 
       {/* Create Event Modal */}
       <Modal
@@ -649,6 +677,11 @@ export default function EventsPage() {
             onChange={(e) => setDressCode(e.target.value)}
             placeholder="e.g. Traditional Royal / Festive Ethnic"
           />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label="Customer Care Name" value={careName} onChange={(e) => setCareName(e.target.value)} placeholder="e.g. Guest Help Desk" />
+            <Input label="Customer Care Number" value={carePhone} onChange={(e) => setCarePhone(e.target.value)} placeholder="+91 ..." helperText="Guests can call this any time" />
+          </div>
 
           {/* Functions & Sessions to Initialize */}
           {(() => {

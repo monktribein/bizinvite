@@ -164,7 +164,7 @@ class ApiClient {
 
     // Handle non-JSON or download responses
     const contentType = response.headers.get("content-type");
-    if (contentType && (contentType.includes("application/octet-stream") || contentType.includes("application/vnd.openxmlformats") || contentType.includes("text/csv"))) {
+    if (contentType && (contentType.includes("application/octet-stream") || contentType.includes("application/vnd.openxmlformats") || contentType.includes("text/csv") || contentType.startsWith("image/") || contentType.startsWith("video/"))) {
       const blob = await response.blob();
       return {
         success: response.ok,

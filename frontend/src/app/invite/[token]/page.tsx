@@ -9,6 +9,7 @@ interface InviteFunction {
   name: string;
   startTime: string;
   venueName?: string;
+  googleMapsUrl?: string;
 }
 
 interface InviteData {
@@ -19,6 +20,7 @@ interface InviteData {
     startDate: string;
     venue?: { name?: string; address?: string; city?: string; googleMapsUrl?: string };
     hosts?: Array<{ name?: string }>;
+    contactPersons?: Array<{ name: string; phone?: string }>;
     invitationCard?: {
       language?: "en" | "hi" | "bilingual";
       personalizeName?: boolean;
@@ -197,6 +199,18 @@ export default function ShareableInvitationCardPage() {
                       })}
                       {fn.venueName ? ` · ${fn.venueName}` : ""}
                     </p>
+                    {fn.googleMapsUrl && (
+                      <a href={fn.googleMapsUrl} target="_blank" rel="noreferrer" className="text-sm underline text-[#8c6239]">
+                        Location
+                      </a>
+                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`${apiBase}/api/v1/guest/${encodeURIComponent(token)}/functions/${fn.id}/card`}
+                      alt={`${fn.name} invitation card`}
+                      loading="lazy"
+                      className="mt-2 w-full rounded-lg"
+                    />
                   </div>
                 ))}
               </div>
@@ -221,6 +235,18 @@ export default function ShareableInvitationCardPage() {
                 >
                   View Location on Map
                 </a>
+              </div>
+            )}
+
+            {data.event.contactPersons?.some((c) => c.phone) && (
+              <div className="mt-6 space-y-1 text-base">
+                {data.event.contactPersons
+                  .filter((c) => c.phone)
+                  .map((c) => (
+                    <a key={c.phone} href={`tel:${c.phone!.replace(/[^+\d]/g, "")}`} className="block underline">
+                      Call {c.name}: {c.phone}
+                    </a>
+                  ))}
               </div>
             )}
 

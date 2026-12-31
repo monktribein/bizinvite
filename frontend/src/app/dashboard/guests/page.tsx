@@ -4,6 +4,10 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { useGuests } from "@/hooks/useGuests";
+import { useEvents } from "@/hooks/useEvents";
+import { useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api/client";
+import { FunctionPicker } from "@/components/guests/FunctionPicker";
 import { useAuth } from "@/lib/auth/context";
 import { setCampaignSelection } from "@/lib/campaign-selection";
 import { Guest, ImportPreviewResult } from "@/types/guest";
@@ -137,6 +141,45 @@ export default function GuestsPage() {
   const [notes, setNotes] = useState("");
   const [guestErrorMsg, setGuestErrorMsg] = useState("");
 
+  // Which functions a guest is invited to (null = all of them).
+  const { events } = useEvents();
+  const queryClient = useQueryClient();
+  const sessions = events.find((ev) => ev.id === currentEventId)?.sessions ?? [];
+  const [functionIds, setFunctionIds] = useState<string[] | null>(null);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkIds, setBulkIds] = useState<string[] | null>(null);
+  const [bulkError, setBulkError] = useState("");
+  const [isSavingBulk, setIsSavingBulk] = useState(false);
+
+  const functionLabel = (g: Guest) => {
+    if (!g.invitedSessionIds?.length) return "All functions";
+    const names = sessions.filter((s) => g.invitedSessionIds!.includes(s.id)).map((s) => s.name);
+    return names.length ? names.join(", ") : `${g.invitedSessionIds.length} function(s)`;
+  };
+
+  const saveBulkFunctions = async () => {
+    if (bulkIds !== null && bulkIds.length === 0) {
+      setBulkError("Pick at least one function.");
+      return;
+    }
+    setIsSavingBulk(true);
+    setBulkError("");
+    try {
+      await apiClient.post("/api/v1/guests/assign-sessions", {
+        eventId: currentEventId,
+        eventGuestIds: [...selectedIds],
+        sessionIds: bulkIds ?? [],
+        mode: "replace",
+      });
+      await queryClient.invalidateQueries({ queryKey: ["guests"] });
+      setIsBulkModalOpen(false);
+    } catch (err) {
+      setBulkError(err instanceof Error ? err.message : "Could not update the guests.");
+    } finally {
+      setIsSavingBulk(false);
+    }
+  };
+
   // CSV Import Wizard Modal State
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importStep, setImportStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
@@ -155,6 +198,7 @@ export default function GuestsPage() {
     setAllowedPax(1);
     setCity("");
     setNotes("");
+    setFunctionIds(null);
     setGuestErrorMsg("");
     setIsGuestModalOpen(true);
   };
@@ -169,6 +213,7 @@ export default function GuestsPage() {
     setAllowedPax(guest.allowedCompanions + 1);
     setCity(guest.city || "");
     setNotes(guest.notes || "");
+    setFunctionIds(guest.invitedSessionIds?.length ? guest.invitedSessionIds : null);
     setGuestErrorMsg("");
     setIsGuestModalOpen(true);
   };
@@ -178,6 +223,10 @@ export default function GuestsPage() {
     setGuestErrorMsg("");
     if (!editingGuest && !currentEventId) {
       setGuestErrorMsg("Create or select an event before adding guests.");
+      return;
+    }
+    if (functionIds !== null && functionIds.length === 0) {
+      setGuestErrorMsg("Pick at least one function, or choose All functions.");
       return;
     }
     try {
@@ -193,6 +242,7 @@ export default function GuestsPage() {
             allowedCompanions: Math.max(0, allowedPax - 1),
             city,
             notes,
+            invitedSessionIds: functionIds ?? [],
           },
         });
       } else {
@@ -206,6 +256,7 @@ export default function GuestsPage() {
           allowedCompanions: Math.max(0, allowedPax - 1),
           city,
           notes,
+          invitedSessionIds: functionIds ?? [],
         });
       }
       setIsGuestModalOpen(false);
@@ -394,6 +445,20 @@ export default function GuestsPage() {
               </span>
             )}
           </div>
+          {sessions.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs shrink-0"
+              onClick={() => {
+                setBulkIds(null);
+                setBulkError("");
+                setIsBulkModalOpen(true);
+              }}
+            >
+              Set functions
+            </Button>
+          )}
           <Button size="sm" onClick={sendToSelected} className="text-xs shrink-0">
             <Send className="w-3.5 h-3.5 mr-1" /> {bulkInviteLabel}
           </Button>
@@ -520,7 +585,7 @@ export default function GuestsPage() {
                               </span>
                             )}
                             <span className="text-[10px] text-slate-400 block">
-                              {g.invitedSessionIds?.length ? `${g.invitedSessionIds.length} function${g.invitedSessionIds.length === 1 ? "" : "s"}` : "All functions"}
+                              {functionLabel(g)}
                             </span>
                           </div>
                         ) : (
@@ -529,7 +594,7 @@ export default function GuestsPage() {
                               Not Invited
                             </Badge>
                             <span className="text-[10px] text-slate-400 block mt-0.5">
-                              {g.invitedSessionIds?.length ? `${g.invitedSessionIds.length} function${g.invitedSessionIds.length === 1 ? "" : "s"}` : "All functions"}
+                              {functionLabel(g)}
                             </span>
                           </div>
                         )}
@@ -735,6 +800,8 @@ export default function GuestsPage() {
             />
           </div>
 
+          <FunctionPicker sessions={sessions} value={functionIds} onChange={setFunctionIds} />
+
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <Button
               type="button"
@@ -749,6 +816,23 @@ export default function GuestsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={isBulkModalOpen}
+        onClose={() => setIsBulkModalOpen(false)}
+        title={`Set functions for ${selectedIds.size} guest(s)`}
+        description="This replaces the functions they are currently invited to."
+      >
+        <div className="space-y-4">
+          {bulkError && <p className="text-xs text-red-700">{bulkError}</p>}
+          <FunctionPicker sessions={sessions} value={bulkIds} onChange={setBulkIds} />
+          <div className="flex justify-end">
+            <Button size="sm" isLoading={isSavingBulk} onClick={() => void saveBulkFunctions()}>
+              Save
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       {/* CSV Import 6-Step Wizard Modal */}

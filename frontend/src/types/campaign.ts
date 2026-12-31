@@ -173,6 +173,8 @@ export interface CampaignTargetSegment {
 export type CreateCampaignInput = Partial<Omit<Campaign, "media">> & {
   mediaId?: string;
   useBuiltInCard?: boolean;
+  perFunctionCards?: boolean;
+  personalizedVideo?: { voiceId?: string; language: "hi" | "en" };
   isResend?: boolean;
   resendReason?: string;
   /** Only save the campaign; it is sent later with "Send now". */

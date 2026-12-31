@@ -34,8 +34,12 @@ export interface EventSession {
   endTime: string;
   venueName?: string;
   venueAddress?: string;
+  googleMapsUrl?: string;
+  status?: "scheduled" | "cancelled" | "completed";
   dressCode?: string;
   capacity?: number;
+  /** The host uploaded artwork for this function's invitation card. */
+  hasCustomCard?: boolean;
 }
 
 export interface EventCheckInConfig {
@@ -91,7 +95,7 @@ export interface Event {
   sessions: EventSession[];
   checkInConfig: EventCheckInConfig;
   /** WhatsApp template used by "Send pass" / "Send all passes". */
-  communication?: { passTemplateId?: string | null };
+  communication?: { passTemplateId?: string | null; driverTemplateId?: string | null };
   totalGuestsCount: number;
   confirmedGuestsCount: number;
   createdAt: string;

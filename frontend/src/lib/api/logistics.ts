@@ -8,6 +8,9 @@ export interface DriverItem {
   vehicleType: "cab" | "suv" | "bus_20_plus";
   vehicleNumber?: string;
   seatCapacity: number;
+  vehicleBrand?: string;
+  vehicleModel?: string;
+  photoFileId?: string;
   driverToken: string;
   status: "active" | "inactive";
 }
@@ -34,6 +37,8 @@ export interface TransportTripItem {
   droppedAt?: string;
   guestConfirmedPickupAt?: string;
   guestConfirmedDropAt?: string;
+  /** Whether each assigned guest received the driver's details on WhatsApp. */
+  notifications?: Array<{ eventGuestId: string; guestName: string; status: "sent" | "not_sent"; reason?: string }>;
   eventGuestIds?: Array<{ _id?: string; id?: string; guestId?: { name?: string; mobile?: string; city?: string } }>;
 }
 
@@ -77,8 +82,17 @@ export const logisticsApi = {
     phone: string;
     vehicleType: "cab" | "suv" | "bus_20_plus";
     vehicleNumber?: string;
+    vehicleBrand?: string;
+    vehicleModel?: string;
     seatCapacity: number;
   }) => apiClient.post<DriverItem>("/api/v1/logistics/drivers", payload),
+  uploadDriverPhoto: (driverId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiClient.upload<DriverItem>(`/api/v1/logistics/drivers/${driverId}/photo`, form);
+  },
+  resendDriverDetails: (tripId: string) =>
+    apiClient.post<NonNullable<TransportTripItem["notifications"]>>(`/api/v1/logistics/trips/${tripId}/notify`),
   createTrip: (payload: {
     eventId: string;
     legType: TransportTripItem["legType"];

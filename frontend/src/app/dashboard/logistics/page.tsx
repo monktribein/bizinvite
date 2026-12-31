@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth/context";
 import { useGuests } from "@/hooks/useGuests";
+import { useEvents } from "@/hooks/useEvents";
+import { campaignService } from "@/services/campaign.service";
+import { WhatsAppTemplate } from "@/types/campaign";
 import { logisticsApi, LogisticsOverview, TransportTripItem } from "@/lib/api/logistics";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +31,16 @@ export default function LogisticsPage() {
   const [vehicleType, setVehicleType] = useState<"cab" | "suv" | "bus_20_plus">("cab");
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [seatCapacity, setSeatCapacity] = useState(4);
+  const [vehicleBrand, setVehicleBrand] = useState("");
+  const [vehicleModel, setVehicleModel] = useState("");
+  const [vehiclePhoto, setVehiclePhoto] = useState<File | null>(null);
+
+  // Approved template used to send driver details outside WhatsApp's 24-hour window.
+  const { events, updateEvent } = useEvents();
+  const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
+  useEffect(() => {
+    campaignService.getTemplates().then(setTemplates).catch(() => setTemplates([]));
+  }, []);
 
   // Trip form
   const [tripLeg, setTripLeg] = useState<TransportTripItem["legType"]>("arrival_pickup");
@@ -63,18 +76,27 @@ export default function LogisticsPage() {
     setError(null);
     setNotice(null);
     try {
-      await logisticsApi.createDriver({
+      const created = await logisticsApi.createDriver({
         eventId: currentEventId,
         name: driverName,
         phone: driverPhone,
         vehicleType,
         vehicleNumber: vehicleNumber || undefined,
+        vehicleBrand: vehicleBrand || undefined,
+        vehicleModel: vehicleModel || undefined,
         seatCapacity: vehicleType === "bus_20_plus" ? Math.max(20, seatCapacity) : seatCapacity,
       });
       setDriverName("");
       setDriverPhone("");
       setVehicleNumber("");
+      setVehicleBrand("");
+      setVehicleModel("");
       setNotice("Driver added! Copy their portal link to share live Picked Up / Dropped buttons.");
+      if (vehiclePhoto) {
+        // The driver already exists, so a failed photo can be retried from their card.
+        setVehiclePhoto(null);
+        await logisticsApi.uploadDriverPhoto(String(created.data.id ?? created.data._id), vehiclePhoto);
+      }
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add driver");
@@ -87,7 +109,7 @@ export default function LogisticsPage() {
     setError(null);
     setNotice(null);
     try {
-      await logisticsApi.createTrip({
+      const trip = await logisticsApi.createTrip({
         eventId: currentEventId,
         legType: tripLeg,
         driverId: selectedDriverId,
@@ -97,11 +119,49 @@ export default function LogisticsPage() {
         dropLocation,
         landingOrScheduledAt: new Date(landingTime).toISOString(),
       });
-      setNotice("Trip scheduled! Driver dispatch is set 30 minutes before landing/pickup.");
+      reportNotifications("Trip scheduled.", trip.data.notifications);
       setSelectedGuestIds([]);
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not schedule trip");
+    }
+  };
+
+  const reportNotifications = (prefix: string, results: TransportTripItem["notifications"] = []) => {
+    const missed = results.filter((r) => r.status !== "sent");
+    setNotice(`${prefix} Driver details sent to ${results.length - missed.length} of ${results.length} guest(s).`);
+    if (missed.length) setError(missed.map((r) => `${r.guestName}: ${r.reason}`).join(" · "));
+  };
+
+  const resendDetails = async (tripId: string) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await logisticsApi.resendDriverDetails(tripId);
+      reportNotifications("", res.data);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the driver details");
+    }
+  };
+
+  const addPhoto = async (driverId: string, file: File) => {
+    setError(null);
+    try {
+      await logisticsApi.uploadDriverPhoto(driverId, file);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload the photo");
+    }
+  };
+
+  const chooseDriverTemplate = async (templateId: string) => {
+    if (!currentEventId) return;
+    setError(null);
+    try {
+      await updateEvent({ id: currentEventId, updates: { communication: { driverTemplateId: templateId || null } } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the template");
     }
   };
 
@@ -153,13 +213,25 @@ export default function LogisticsPage() {
     setSelectedGuestIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const backButton = (
+    <Link
+      href="/dashboard"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9cfc1] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#FBF7EF]"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back
+    </Link>
+  );
+
   if (!currentEventId) {
     return (
-      <Card>
-        <CardContent className="py-12 text-center text-sm text-[#6a6168]">
-          Select an event from the top bar to manage pickups, hotels, and shuttles.
-        </CardContent>
-      </Card>
+      <div className="space-y-4">
+        {backButton}
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-[#6a6168]">
+            Select an event from the top bar to manage pickups, hotels, and shuttles.
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
@@ -171,9 +243,7 @@ export default function LogisticsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#780B2C] hover:underline mb-2">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
-        </Link>
+        <div className="mb-3">{backButton}</div>
         <h1 className="text-2xl font-bold text-[#42091D]">Logistics, Drivers &amp; Hotel Rooms</h1>
         <p className="text-sm text-[#6a6168] mt-1">
           30-minute pre-landing driver dispatch, 30-min buffer conflict checks, 2+2+1 / 3+2 room sharing, 20+ seater buses, and return tracking.
@@ -197,8 +267,21 @@ export default function LogisticsPage() {
       <Card>
         <CardHeader title="Drivers &amp; Vehicles" subtitle="Add cabs, SUVs, or 20+ seater buses and share their live Driver Portal link." />
         <CardContent className="space-y-4">
-          <form onSubmit={handleAddDriver} className="grid gap-3 sm:grid-cols-5 items-end">
+          <form onSubmit={handleAddDriver} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5 items-end">
             <Input label="Driver Name" required value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder="Ramesh Kumar" />
+            <Input label="Car Number" required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="RJ27 AB 1234" />
+            <Input label="Car Brand" value={vehicleBrand} onChange={(e) => setVehicleBrand(e.target.value)} placeholder="Toyota" />
+            <Input label="Car Model" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Innova Crysta" />
+            <label className="block text-xs font-semibold text-[#252126] uppercase tracking-wider">
+              Car Photo
+              <input
+                key={vehiclePhoto ? "chosen" : "empty"}
+                type="file"
+                accept="image/jpeg,image/png"
+                onChange={(e) => setVehiclePhoto(e.target.files?.[0] ?? null)}
+                className="mt-1.5 block w-full text-xs font-normal normal-case"
+              />
+            </label>
             <Input label="Phone" required value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} placeholder="+91 98..." />
             <div>
               <label className="block text-xs font-semibold text-[#252126] uppercase tracking-wider mb-1.5">Vehicle Type</label>
@@ -226,6 +309,24 @@ export default function LogisticsPage() {
             <Button type="submit">Add Driver</Button>
           </form>
 
+          <label className="block text-xs font-semibold text-[#252126]">
+            WhatsApp template for sending driver details
+            <select
+              value={events.find((ev) => ev.id === currentEventId)?.communication?.driverTemplateId ?? ""}
+              onChange={(e) => void chooseDriverTemplate(e.target.value)}
+              className="mt-1.5 block w-full max-w-md rounded-xl border border-[#d9cfc1] bg-white px-3 py-2 text-sm font-normal"
+            >
+              <option value="">None (only reaches guests who messaged in the last 24 hours)</option>
+              {templates
+                .filter((tpl) => tpl.approvalStatus === "APPROVED")
+                .map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+
           {drivers.length > 0 && (
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {drivers.map((d) => {
@@ -234,7 +335,22 @@ export default function LogisticsPage() {
                   <div key={id} className="rounded-xl border border-[#e8dfd1] bg-[#FBF7EF]/60 p-3 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <p className="font-semibold text-[#252126]">{d.name} • {d.phone}</p>
-                      <p className="text-[#6a6168]">{d.vehicleType.replace(/_/g, " ")} ({d.seatCapacity} seats)</p>
+                      <p className="text-[#6a6168]">
+                        {[d.vehicleBrand, d.vehicleModel].filter(Boolean).join(" ") || d.vehicleType.replace(/_/g, " ")} ({d.seatCapacity} seats)
+                      </p>
+                      <p className="text-[#6a6168]">{d.vehicleNumber}</p>
+                      <label className="cursor-pointer text-[#780B2C] underline">
+                        {d.photoFileId ? "Change car photo" : "Add car photo"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void addPhoto(id, file);
+                          }}
+                        />
+                      </label>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => copyDriverUrl(d.driverToken)}>
                       <Copy className="w-3 h-3" /> {copiedToken === d.driverToken ? "Copied!" : "Driver Link"}
@@ -361,6 +477,14 @@ export default function LogisticsPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
+                      {t.notifications?.length ? (
+                        <Badge variant={t.notifications.every((n) => n.status === "sent") ? "success" : "warning"}>
+                          Details sent {t.notifications.filter((n) => n.status === "sent").length}/{t.notifications.length}
+                        </Badge>
+                      ) : null}
+                      <Button size="sm" variant="outline" onClick={() => void resendDetails(id)}>
+                        <Send className="w-3 h-3" /> Send driver details
+                      </Button>
                       {t.guestConfirmedPickupAt && <Badge variant="success">Guest Confirmed Pickup</Badge>}
                       {t.guestConfirmedDropAt && <Badge variant="success">Guest Confirmed Drop</Badge>}
                     </div>
