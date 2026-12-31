@@ -104,7 +104,7 @@ function mapRemoteTemplate(remote: RemoteTemplate, existing?: TemplateDoc | null
     buttons: buttons.map((b, i) => {
       const dynamicUrl = b.type === "URL" && extractPlaceholders(b.url ?? "").names.length > 0;
       return {
-        type: b.type as "QUICK_REPLY" | "URL" | "PHONE_NUMBER",
+        type: b.type as "QUICK_REPLY" | "URL" | "PHONE_NUMBER" | "FLOW",
         text: b.text,
         url: b.url,
         payload: existing?.buttons?.[i]?.payload ?? (b.type === "QUICK_REPLY" ? inferQuickReplyAction(b.text) : undefined),

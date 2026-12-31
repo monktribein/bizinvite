@@ -111,6 +111,9 @@ export async function renderPersonalizedVideo(req: Request, res: Response) {
       mediaId: z.string().regex(/^[a-f\d]{24}$/i),
       guestName: z.string().trim().min(1).max(120),
       eventTitle: z.string().trim().min(1).max(200),
+      functionNames: z.array(z.string().trim().max(200)).max(30).optional(),
+      script: z.string().trim().max(600).optional(),
+      subtitles: z.boolean().default(true),
       language: z.enum(["en", "hi"]).default("hi"),
       voiceId: z.string().trim().max(100).optional(),
     })

@@ -6,7 +6,7 @@ import { Organization } from "../organizations/model";
 import type { TemplateDoc } from "../templates/model";
 import { buildTemplateComponents, renderBody, VariableContext } from "../templates/variables";
 import { Conversation, Message, MessageDoc } from "./model";
-import { sendSessionMessage, sendTemplateMessage, WhatsAppSendError } from "./whatsapp.client";
+import { InteractiveOptions, sendSessionMessage, sendTemplateMessage, WhatsAppSendError } from "./whatsapp.client";
 
 type Id = string | Types.ObjectId;
 
@@ -86,6 +86,8 @@ export async function sendSessionToGuest(input: {
   imageUrl?: string;
   /** Image already uploaded to WhatsApp; `text` becomes its caption. */
   imageMediaId?: string;
+  /** Buttons or a list the guest can tap, shown under `text`. */
+  interactive?: InteractiveOptions;
   purpose: "reply" | "pass" | "pass_delivery" | "confirmation" | "schedule_update" | "reminder";
   passId?: Id;
   scheduledJobId?: Id;
@@ -107,7 +109,7 @@ export async function sendSessionToGuest(input: {
     organizationId: input.organizationId,
     conversationId: conversation?._id,
     direction: "outbound",
-    type: input.imageUrl || input.imageMediaId ? "image" : "text",
+    type: input.interactive ? "interactive" : input.imageUrl || input.imageMediaId ? "image" : "text",
     body: input.text,
     guestId: input.guestId,
     eventGuestId: input.eventGuestId,
@@ -124,7 +126,9 @@ export async function sendSessionToGuest(input: {
     const result = await sendSessionMessage({
       phoneNumberId,
       to: toWhatsAppNumber(input.mobile),
-      ...(input.imageMediaId
+      ...(input.interactive
+        ? { text: input.text, interactive: input.interactive }
+        : input.imageMediaId
         ? { image: { id: input.imageMediaId, caption: input.text } }
         : input.imageUrl
           ? { image: { link: input.imageUrl, caption: input.text } }

@@ -83,6 +83,38 @@ const eventGuestSchema = new Schema(
     checkedInCount: { type: Number, default: 0, min: 0 },
     lastCheckInGate: { type: String },
 
+    /** WhatsApp questions asked after "Yes": people, functions, then stay and travel. */
+    rsvpQuestion: {
+      type: new Schema(
+        {
+          step: { type: String, enum: ["pax", "functions", "stay", "done"], required: true },
+          askedAt: { type: Date },
+          completedAt: { type: Date },
+          /** The range tapped on a "1-2 Pax" button; the exact number is asked within it. */
+          paxMin: { type: Number },
+          paxMax: { type: Number },
+          /** When a template asked again because the guest stopped answering. */
+          nudgedAt: { type: Date },
+          nudgeError: { type: String },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    /** Automatic RSVP reminders sent (10, 5 and 2 days before a function). */
+    rsvpFollowUps: [
+      {
+        _id: false,
+        daysBefore: Number,
+        /** Function id, or "event" when the event has no functions. */
+        functionKey: String,
+        functionName: String,
+        sentAt: Date,
+        status: { type: String, enum: ["sent", "failed"] },
+        error: String,
+      },
+    ],
+
     /** Rotating nonce for guest self-service links; never serialized to JSON. */
     guestAccessNonce: { type: String },
     guestAccessExpiresAt: { type: Date },

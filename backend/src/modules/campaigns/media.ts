@@ -63,13 +63,18 @@ function toMediaDto(file: MediaFile) {
   };
 }
 
-export async function saveCampaignMedia(actor: ActorContext, file: { buffer: Buffer; mimetype: string; originalname: string; size: number }) {
+export async function saveCampaignMedia(
+  actor: ActorContext,
+  file: { buffer: Buffer; mimetype: string; originalname: string; size: number },
+  /** Raises the size limit for files this server made itself (WhatsApp's own limit). */
+  maxBytes?: number
+) {
   const mediaType = mediaTypeForMime(file.mimetype);
   if (!mediaType) {
     throw Errors.validation("Only JPEG/PNG images or MP4/3GP videos can be attached", { file: ["Unsupported file type"] });
   }
   const limit = MEDIA_LIMITS[mediaType];
-  if (file.size > limit.maxBytes) {
+  if (file.size > (maxBytes ?? limit.maxBytes)) {
     throw Errors.validation(`${mediaType === "image" ? "Image" : "Video"} must be ${limit.label} or smaller`, { file: [`Maximum size is ${limit.label}`] });
   }
 
@@ -97,6 +102,10 @@ async function findMediaFile(organizationId: string, mediaId: string): Promise<M
     .toArray();
   if (!file) throw Errors.notFound("Media");
   return file as unknown as MediaFile;
+}
+
+export async function deleteCampaignMediaFile(organizationId: string, mediaId: string) {
+  await bucket().delete((await findMediaFile(organizationId, mediaId))._id);
 }
 
 export async function getCampaignMedia(organizationId: string, mediaId: string) {

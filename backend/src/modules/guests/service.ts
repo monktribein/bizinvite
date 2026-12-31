@@ -318,7 +318,8 @@ function diffFunctions(all: string[], previous: string[], next: string[]) {
 }
 
 /** Bulk-assigns (replace, add, or remove) event functions on selected guest invitations. */
-export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignSessionsInput) {
+export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignSessionsInput & { notifyAdded?: boolean }) {
+  const notifyAdded = input.notifyAdded !== false;
   await findEventOrThrow(actor.organizationId, input.eventId);
   await assertSessions(actor.organizationId, input.eventId, input.sessionIds);
 
@@ -347,7 +348,7 @@ export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignS
     const prevSet = new Set((inv.invitedSessionIds ?? []).map(String));
     if (input.mode === "add") {
       const added = targetSessionStrings.filter((sid) => !prevSet.has(sid));
-      if (added.length > 0 && inv.invitedAt) {
+      if (notifyAdded && added.length > 0 && inv.invitedAt) {
         await notifyAddedFunctions({
           organizationId: actor.organizationId,
           eventId: input.eventId,
@@ -370,7 +371,7 @@ export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignS
       }
     } else {
       const { added, removed } = diffFunctions(allFunctionIds, [...prevSet], targetSessionStrings);
-      if (added.length > 0 && inv.invitedAt) {
+      if (notifyAdded && added.length > 0 && inv.invitedAt) {
         await notifyAddedFunctions({
           organizationId: actor.organizationId,
           eventId: input.eventId,

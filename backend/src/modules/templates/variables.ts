@@ -38,10 +38,23 @@ export type QuickReplyAction = (typeof QUICK_REPLY_ACTIONS)[number];
 export function inferQuickReplyAction(text: string): QuickReplyAction | undefined {
   const t = text.toLowerCase();
   if (/\b(stop|unsubscribe|opt ?out)\b/.test(t)) return "ACTION_OPT_OUT";
-  if (/\b(maybe|tentative|not sure)\b/.test(t)) return "ACTION_RSVP_MAYBE";
+  if (/\b(may ?be|tentative|not sure)\b/.test(t)) return "ACTION_RSVP_MAYBE";
   if (/\b(no|decline|regret|can'?t|cannot|unable|not attending)\b/.test(t)) return "ACTION_RSVP_NO";
-  if (/\b(yes|attend|attending|accept|confirm|coming|will be there)\b/.test(t)) return "ACTION_RSVP_YES";
+  if (/\b(yes|join|attend|attending|accept|confirm|coming|will be there)\b/.test(t)) return "ACTION_RSVP_YES";
+  if (isChooseDetailsLabel(t)) return "ACTION_RSVP_YES";
   return undefined;
+}
+
+/** "Select function / Pax": the guest is coming and wants to give the details. */
+export function isChooseDetailsLabel(text: string): boolean {
+  return /\b(select|choose|pick)\b.*\b(functions?|pax)\b/i.test(text);
+}
+
+/** "1-2 Pax (All events)": the guest is coming to every function with this many people. */
+export function paxRangeFromLabel(text: string): { min: number; max: number } | undefined {
+  const m = /^\s*(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*(?:pax|people|persons?|guests?|members?)\b/i.exec(text);
+  const [min, max] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  return min >= 1 && max >= min ? { min, max } : undefined;
 }
 
 /** Placeholders in body text: positional {{1}} or named {{guest_name}}. */
@@ -153,7 +166,7 @@ export function buildTemplateComponents(
       });
       return;
     }
-    if (button.type === "FLOW" && options.flowToken) {
+    if (button.type === "FLOW") {
       components.push({
         type: "button",
         sub_type: "flow",
@@ -162,7 +175,8 @@ export function buildTemplateComponents(
           {
             type: "action",
             action: {
-              flow_token: options.flowToken,
+              // "unused" is Meta's own default; an answer without our token cannot be matched to a guest.
+              flow_token: options.flowToken ?? "unused",
               ...(options.flowActionData ? { flow_action_data: options.flowActionData } : {}),
             },
           },
@@ -172,12 +186,13 @@ export function buildTemplateComponents(
     }
     if (button.type === "QUICK_REPLY" && options.eventGuestId) {
       const action = button.payload ?? inferQuickReplyAction(button.text ?? "");
-      if (!action) return;
+      const range = action ? undefined : paxRangeFromLabel(button.text ?? "");
+      if (!action && !range) return;
       components.push({
         type: "button",
         sub_type: "quick_reply",
         index: String(index),
-        parameters: [{ type: "payload", payload: `${action}:${options.eventGuestId}` }],
+        parameters: [{ type: "payload", payload: range ? `RQ:range:${options.eventGuestId}:${range.min}to${range.max}` : `${action}:${options.eventGuestId}` }],
       });
     }
   });

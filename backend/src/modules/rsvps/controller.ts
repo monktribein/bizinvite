@@ -3,7 +3,8 @@ import { z } from "zod";
 import { actorFromRequest } from "../../common/utils/context";
 import { sendPaginated, sendSuccess } from "../../common/utils/response";
 import { objectIdSchema, paginationSchema, parseId } from "../../common/validators/common";
-import { listRsvpsQuerySchema, updateLogisticsSchema, updateRsvpSchema } from "./schema";
+import * as followUpService from "./follow-up.service";
+import { callOutcomeSchema, followUpSettingsSchema, listRsvpsQuerySchema, updateLogisticsSchema, updateRsvpSchema } from "./schema";
 import * as rsvpService from "./service";
 
 export async function list(req: Request, res: Response) {
@@ -46,4 +47,26 @@ export async function updateLogistics(req: Request, res: Response) {
   sendSuccess(req, res, await rsvpService.updateGuestLogistics(actorFromRequest(req), guestId, body), {
     message: "Logistics updated",
   });
+}
+
+export async function followUp(req: Request, res: Response) {
+  const { eventId } = z.object({ eventId: objectIdSchema }).parse(req.query);
+  sendSuccess(req, res, await followUpService.getFollowUpSettings(req.tenant!.organizationId, eventId));
+}
+
+export async function updateFollowUp(req: Request, res: Response) {
+  const eventId = parseId(req.params.eventId, "Event");
+  const body = followUpSettingsSchema.parse(req.body);
+  sendSuccess(req, res, await followUpService.updateFollowUpSettings(actorFromRequest(req), eventId, body), { message: "RSVP reminders updated" });
+}
+
+export async function calls(req: Request, res: Response) {
+  const { eventId } = z.object({ eventId: objectIdSchema }).parse(req.query);
+  sendSuccess(req, res, await followUpService.listCallTasks(req.tenant!.organizationId, eventId));
+}
+
+export async function callOutcome(req: Request, res: Response) {
+  const taskId = parseId(req.params.id, "Call");
+  const body = callOutcomeSchema.parse(req.body);
+  sendSuccess(req, res, await followUpService.recordCallOutcome(actorFromRequest(req), taskId, body), { message: "Call saved" });
 }

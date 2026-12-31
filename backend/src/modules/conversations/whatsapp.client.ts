@@ -136,8 +136,47 @@ export async function sendTemplateMessage(input: {
   return { waMessageId, dryRun: false };
 }
 
+/** Reply buttons (up to 3) or a tap-to-open list (up to 10 rows). */
+export type InteractiveOptions =
+  | { kind: "buttons"; buttons: Array<{ id: string; title: string }> }
+  | { kind: "list"; button: string; rows: Array<{ id: string; title: string; description?: string }> };
+
+function interactiveContent(text: string, options: InteractiveOptions) {
+  const body = { text: text.slice(0, 1024) };
+  if (options.kind === "buttons") {
+    return {
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body,
+        action: { buttons: options.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id, title: b.title.slice(0, 20) } })) },
+      },
+    };
+  }
+  return {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body,
+      action: {
+        button: options.button.slice(0, 20),
+        sections: [
+          {
+            title: "Options",
+            rows: options.rows.slice(0, 10).map((r) => ({
+              id: r.id,
+              title: r.title.slice(0, 24),
+              ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+            })),
+          },
+        ],
+      },
+    },
+  };
+}
+
 /**
- * Free-form text or image message. WhatsApp only delivers these inside the 24-hour
+ * Free-form text, image or interactive message. WhatsApp only delivers these inside the 24-hour
  * customer-service window that opens when the guest messages (or taps a button).
  */
 export async function sendSessionMessage(input: {
@@ -146,16 +185,20 @@ export async function sendSessionMessage(input: {
   text?: string;
   /** A public https link, or the id of media already uploaded to WhatsApp. */
   image?: { link?: string; id?: string; caption?: string };
+  /** Buttons or a list shown under `text`. */
+  interactive?: InteractiveOptions;
 }): Promise<{ waMessageId: string; dryRun: boolean }> {
   if (isWhatsAppDryRun()) {
     const waMessageId = `dryrun.${randomUUID()}`;
-    logger.info({ kind: input.image ? "image" : "text", waMessageId }, "WhatsApp dry-run: message not sent");
+    logger.info({ kind: input.interactive ? "interactive" : input.image ? "image" : "text", waMessageId }, "WhatsApp dry-run: message not sent");
     return { waMessageId, dryRun: true };
   }
   const phoneNumberId = input.phoneNumberId ?? whatsappConfig.phoneNumberId;
   if (!phoneNumberId) throw new WhatsAppSendError("No WhatsApp sender phone number id is configured", undefined, false, true);
 
-  const content = input.image
+  const content = input.interactive
+    ? interactiveContent(input.text ?? "", input.interactive)
+    : input.image
     ? { type: "image", image: { ...(input.image.id ? { id: input.image.id } : { link: input.image.link }), ...(input.image.caption ? { caption: input.image.caption.slice(0, 1024) } : {}) } }
     : { type: "text", text: { body: (input.text ?? "").slice(0, 4096), preview_url: false } };
   const body = await graphRequest<{ messages?: Array<{ id: string }> }>(`${phoneNumberId}/messages`, {

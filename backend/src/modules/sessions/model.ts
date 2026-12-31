@@ -20,6 +20,8 @@ const eventSessionSchema = new Schema(
     capacity: { type: Number, min: 0 },
     /** Host artwork for this function's invitation card (campaignMedia bucket). Without it a card is generated. */
     cardMediaId: { type: Schema.Types.ObjectId },
+    /** Host video for this function (campaignMedia bucket), used when invitations go out as videos per function. */
+    videoMediaId: { type: Schema.Types.ObjectId },
   },
   { ...baseSchemaOptions(), collection: "eventSessions" }
 );
@@ -46,5 +48,7 @@ export function toSessionDto(s: EventSessionDoc) {
     dressCode: s.dressCode ?? undefined,
     capacity: s.capacity ?? undefined,
     hasCustomCard: Boolean(s.cardMediaId),
+    cardMediaId: s.cardMediaId ? String(s.cardMediaId) : undefined,
+    videoMediaId: s.videoMediaId ? String(s.videoMediaId) : undefined,
   };
 }

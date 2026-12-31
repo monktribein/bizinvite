@@ -77,6 +77,23 @@ export const updateLogisticsSchema = z.object({
   notifyGuest: z.boolean().default(false),
 });
 
+export const followUpSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    templateId: objectIdSchema.nullable(),
+    detailsTemplateId: objectIdSchema.nullable(),
+    stayTemplateId: objectIdSchema.nullable(),
+  })
+  .partial();
+
+export const callOutcomeSchema = z.object({
+  outcome: z.enum(["attending", "declined", "maybe", "no_answer"]),
+  count: z.number().int().min(1).max(51).optional(),
+  sessionIds: z.array(objectIdSchema).max(30).optional(),
+  stay: z.enum(["accommodation", "transport", "both", "none"]).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
 export type RequirementsInput = z.infer<typeof requirementsSchema>;
 export type UpdateRsvpInput = z.infer<typeof updateRsvpSchema>;
 export type GuestPortalRsvpInput = z.infer<typeof guestPortalRsvpSchema>;

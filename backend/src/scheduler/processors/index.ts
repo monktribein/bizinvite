@@ -6,6 +6,7 @@ import { processImport } from "./import.processor";
 import { processRenderCard } from "./invitation.processor";
 import { processReminder, processReminderPlan } from "./reminder.processor";
 import { processReportExport } from "./report.processor";
+import { processRsvpFollowUpPlan, processRsvpFollowUpSend, processRsvpDetailsSend, processRsvpQuestion } from "./rsvp.processor";
 import { processVoiceCall } from "./voice.processor";
 import { processRsvpReply, processSendPass, processWebhook } from "./whatsapp.processor";
 
@@ -23,4 +24,8 @@ export const PROCESSORS: Record<JobType, Processor> = {
   "daily.attendance-plan": processDailyAttendancePlan,
   "daily.attendance-send": processDailyAttendanceSend,
   "voice.call-dispatch": processVoiceCall,
+  "rsvp.followup-plan": processRsvpFollowUpPlan,
+  "rsvp.followup-send": processRsvpFollowUpSend,
+  "rsvp.question": processRsvpQuestion,
+  "rsvp.details-send": processRsvpDetailsSend,
 };

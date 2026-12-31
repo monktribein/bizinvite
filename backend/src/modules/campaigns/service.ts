@@ -17,6 +17,7 @@ import { findEventOrThrow } from "../events/service";
 import { applyPermanentSendFailure } from "../guests/consent.service";
 import { issueGuestAccessToken, signFlowToken } from "../guests/guest-token";
 import { EventGuest, Guest } from "../guests/model";
+import { bulkAssignSessions } from "../guests/service";
 import { Organization } from "../organizations/model";
 import { assertTemplateCarriesPass, ensureCurrentPass, passToken, publicQrUrl, SAMPLE_PASS_CODE, sampleQrUrl } from "../passes/service";
 import { Pass } from "../passes/model";
@@ -133,11 +134,13 @@ function assertCampaignContent(
   perFunctionCards = false
 ) {
   if (perFunctionCards) {
-    if (mediaType || includePass) {
+    const asVideo = template.headerType === "VIDEO";
+    if ((asVideo ? mediaType === "image" : mediaType) || includePass) {
       throw Errors.validation("Function cards cannot be combined with an attachment or QR pass", { perFunctionCards: ["Remove the attachment and pass"] });
     }
+    if (asVideo) return;
     if (template.source !== "local" && template.headerType !== "IMAGE") {
-      throw Errors.validation(`Template "${template.name}" needs an IMAGE header to carry function cards`, { perFunctionCards: ["Choose an image template"] });
+      throw Errors.validation(`Template "${template.name}" needs an IMAGE or VIDEO header to carry a card or video per function`, { perFunctionCards: ["Choose an image template"] });
     }
     return;
   }
@@ -348,10 +351,35 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
   if (input.perFunctionCards && !(await EventSession.exists({ organizationId: actor.organizationId, eventId: event._id, status: { $ne: "cancelled" } }))) {
     throw Errors.validation("This event has no functions to make cards for", { perFunctionCards: ["Add functions first"] });
   }
+  if (input.perFunctionCards && template.headerType === "VIDEO" && !media) {
+    const without = await EventSession.find({
+      organizationId: actor.organizationId,
+      eventId: event._id,
+      status: { $ne: "cancelled" },
+      videoMediaId: { $exists: false },
+      ...(input.inviteSessionIds?.length ? { _id: { $in: input.inviteSessionIds } } : {}),
+    }).select("name");
+    if (without.length) {
+      const names = without.map((s) => s.name).join(", ");
+      throw Errors.validation(`Choose a video for: ${names}. Or attach one video to use for them.`, { mediaId: [`No video for ${names}`] });
+    }
+  }
   if (input.personalizedVideo) {
-    if (media?.type !== "video") throw Errors.validation("Attach the video to personalize", { mediaId: ["A video is required"] });
+    const functionVideos = input.perFunctionCards && template.headerType === "VIDEO";
+    if (!functionVideos && media?.type !== "video") throw Errors.validation("Attach the video to personalize", { mediaId: ["A video is required"] });
     const problem = await personalizedVideoProblem();
     if (problem) throw Errors.validation(problem, { personalizedVideo: [problem] });
+  }
+
+  if (input.inviteSessionIds) {
+    // The invitation itself tells guests about their functions, so no separate update is sent.
+    await bulkAssignSessions(actor, {
+      eventId: input.eventId,
+      eventGuestIds: input.targetSegment.eventGuestIds!,
+      sessionIds: input.inviteSessionIds,
+      mode: "replace",
+      notifyAdded: false,
+    });
   }
 
   const scheduled = input.scheduledFor && input.scheduledFor.getTime() > Date.now();
@@ -557,6 +585,39 @@ async function functionCardHeader(event: EventDoc, session: EventSessionDoc, gue
   return { type: "image" as const, id };
 }
 
+const functionVideoUploads = new Map<string, { id: string; at: number }>();
+
+/** One function's video: greeting this guest when the campaign is personalized, otherwise uploaded once and reused. */
+async function functionVideoHeader(
+  event: EventDoc,
+  session: EventSessionDoc,
+  guestName: string,
+  phoneNumberId: string | undefined,
+  campaign?: Pick<CampaignDoc, "media" | "personalizedVideo">
+) {
+  const fileId = session.videoMediaId ?? campaign?.media?.fileId;
+  if (!fileId) throw new Error(`Choose a video for ${session.name}`);
+  if (campaign?.personalizedVideo) return personalizedVideoHeader(videoConfig(campaign, fileId), event, guestName, [session.name], phoneNumberId);
+  const key = `${String(fileId)}:${phoneNumberId ?? ""}`;
+  const known = functionVideoUploads.get(key);
+  if (known && Date.now() - known.at < 24 * 3600 * 1000) return { type: "video" as const, id: known.id };
+  const id = await uploadMedia({ phoneNumberId, buffer: await readCampaignMediaBuffer(fileId), mimeType: "video/mp4", filename: "invitation.mp4" });
+  functionVideoUploads.set(key, { id, at: Date.now() });
+  return { type: "video" as const, id };
+}
+
+async function firstFunctionHeader(template: TemplateDoc, event: EventDoc, phoneNumberId: string | undefined, campaign?: CampaignDoc) {
+  if (template.headerType !== "VIDEO") return firstFunctionCardHeader(event, phoneNumberId);
+  const session = await EventSession.findOne({
+    organizationId: event.organizationId,
+    eventId: event._id,
+    status: { $ne: "cancelled" },
+    ...(campaign?.media ? {} : { videoMediaId: { $exists: true } }),
+  }).sort({ startTime: 1 });
+  if (!session) throw Errors.validation("Choose a video for the functions first");
+  return functionVideoHeader(event, session, "Test Guest", phoneNumberId, campaign);
+}
+
 async function firstFunctionCardHeader(event: EventDoc, phoneNumberId: string | undefined) {
   const session = await EventSession.findOne({ organizationId: event.organizationId, eventId: event._id, status: { $ne: "cancelled" } }).sort({ startTime: 1 });
   if (!session) throw Errors.validation("This event has no functions to make cards for");
@@ -564,16 +625,30 @@ async function firstFunctionCardHeader(event: EventDoc, phoneNumberId: string | 
 }
 
 /** The campaign video with a spoken greeting for this guest, uploaded to WhatsApp. */
-async function personalizedVideoHeader(campaign: CampaignDoc, event: EventDoc, guestName: string, phoneNumberId: string | undefined) {
+async function personalizedVideoHeader(
+  config: { fileId: Types.ObjectId; voiceId?: string | null; language?: string | null; script?: string | null; subtitles?: boolean | null },
+  event: EventDoc,
+  guestName: string,
+  functionNames: string[],
+  phoneNumberId: string | undefined
+) {
   const video = await buildPersonalizedVideo({
-    baseVideo: await readCampaignMediaBuffer(campaign.media!.fileId),
+    baseVideo: await readCampaignMediaBuffer(config.fileId),
     guestName,
     eventTitle: event.name,
-    voiceId: campaign.personalizedVideo?.voiceId ?? undefined,
-    language: campaign.personalizedVideo?.language === "en" ? "en" : "hi",
+    functionNames,
+    voiceId: config.voiceId ?? undefined,
+    language: config.language === "en" ? "en" : "hi",
+    script: config.script ?? undefined,
+    subtitles: config.subtitles !== false,
   });
   const id = await uploadMedia({ phoneNumberId, buffer: video, mimeType: "video/mp4", filename: "invitation.mp4" });
   return { type: "video" as const, id };
+}
+
+function videoConfig(campaign: Pick<CampaignDoc, "media" | "personalizedVideo">, fileId = campaign.media!.fileId) {
+  const p = campaign.personalizedVideo;
+  return { fileId, voiceId: p?.voiceId, language: p?.language, script: p?.script, subtitles: p?.subtitles };
 }
 
 /** Sends a template with sample guest data to one number. Returns the normalized number. */
@@ -628,8 +703,9 @@ export async function sendTestMessage(actor: ActorContext, campaignId: string, r
     headerMediaFor: async (phoneNumberId) => {
       if (!campaign.perFunctionCards && !campaign.personalizedVideo) return ensureWhatsAppMedia(campaign, phoneNumberId);
       const event = await findEventOrThrow(actor.organizationId, String(campaign.eventId));
-      if (campaign.perFunctionCards) return firstFunctionCardHeader(event, phoneNumberId);
-      return personalizedVideoHeader(campaign, event, "Test Guest", phoneNumberId);
+      if (campaign.perFunctionCards) return firstFunctionHeader(template, event, phoneNumberId, campaign);
+      const sessions = await EventSession.find({ organizationId: actor.organizationId, eventId: event._id, status: { $ne: "cancelled" } }).sort({ startTime: 1 });
+      return personalizedVideoHeader(videoConfig(campaign), event, "Test Guest", sessions.map((s) => s.name), phoneNumberId);
     },
     campaignId: campaign._id,
     includePass: campaign.includePass ?? false,
@@ -652,7 +728,7 @@ export async function sendDraftTestMessage(
     rawMobile: input.mobile,
     headerMediaFor: async (phoneNumberId) => {
       if (input.perFunctionCards) {
-        return firstFunctionCardHeader(await findEventOrThrow(actor.organizationId, input.eventId), phoneNumberId);
+        return firstFunctionHeader(template, await findEventOrThrow(actor.organizationId, input.eventId), phoneNumberId);
       }
       return input.mediaId ? uploadStoredMediaToWhatsApp(actor.organizationId, input.mediaId, phoneNumberId) : undefined;
     },
@@ -879,7 +955,7 @@ export async function dispatchCampaign(
 
   // Upload the attachment to WhatsApp once, before parallel sends reuse its media id.
   try {
-    await ensureWhatsAppMedia(campaign, await phoneNumberIdFor(data.organizationId));
+    if (!campaign.personalizedVideo && !campaign.perFunctionCards) await ensureWhatsAppMedia(campaign, await phoneNumberIdFor(data.organizationId));
   } catch (err) {
     if (err instanceof WhatsAppSendError && err.accountLevel) {
       await pauseForAccountProblem(data.organizationId, campaign.id, err);
@@ -1033,8 +1109,11 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
   const guestPortalUrl = portalBase ? `${portalBase}/guest/${portalToken}` : `/guest/${portalToken}`;
 
   const hasFlowButton = (template!.buttons ?? []).some((b) => b.type === "FLOW");
-  const useFlow = hasFlowButton && (event!.rsvpConfig?.rsvpMode ?? "buttons_and_link") === "flow";
-  const flowToken = useFlow
+  // The accommodation / transportation form is static: Meta rejects data its screen does not declare.
+  const isStayForm = String(event!.rsvpFollowUp?.stayTemplateId ?? "") === String(template!._id);
+  const useFlow = hasFlowButton && !isStayForm && (event!.rsvpConfig?.rsvpMode ?? "buttons_and_link") === "flow";
+  // Every Flow button carries the token that ties the answer to this guest.
+  const flowToken = hasFlowButton
     ? signFlowToken({ o: data.organizationId, e: event!.id as string, g: invitation!.id as string, c: campaign.id as string })
     : undefined;
   const tz = event!.timezone ?? "Asia/Kolkata";
@@ -1064,7 +1143,8 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
     }
     const passUrl = pass ? publicQrUrl(passToken(pass)) : undefined;
     const senderPhoneId = await phoneNumberIdFor(data.organizationId);
-    let headerMedia = await ensureWhatsAppMedia(campaign, senderPhoneId);
+    // Personalized and per-function media are made for each guest below.
+    let headerMedia = campaign.personalizedVideo || campaign.perFunctionCards ? undefined : await ensureWhatsAppMedia(campaign, senderPhoneId);
     const snap = campaign.invitationCardSnapshot as
       | {
           personalizeName?: boolean;
@@ -1113,8 +1193,8 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
       });
       headerMedia = { type: "image", id: uploadedId };
     }
-    if (campaign.personalizedVideo && campaign.media?.type === "video") {
-      headerMedia = await personalizedVideoHeader(campaign, event!, invitation!.name, senderPhoneId);
+    if (campaign.personalizedVideo && campaign.media?.type === "video" && !campaign.perFunctionCards) {
+      headerMedia = await personalizedVideoHeader(videoConfig(campaign), event!, invitation!.name, sessions.map((s) => s.name), senderPhoneId);
     }
 
     const sendInvitation = (
@@ -1172,7 +1252,9 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
         const when = (style: Intl.DateTimeFormatOptions) =>
           new Intl.DateTimeFormat("en-IN", { ...style, timeZone: session.timezone || tz }).format(session.startTime);
         const sent = await sendInvitation(
-          await functionCardHeader(event!, session, invitation!.name, senderPhoneId),
+          template!.headerType === "VIDEO"
+            ? await functionVideoHeader(event!, session, invitation!.name, senderPhoneId, campaign)
+            : await functionCardHeader(event!, session, invitation!.name, senderPhoneId),
           {
             ...contextFor([session.name]),
             event_name: `${session.name} - ${event!.name}`,

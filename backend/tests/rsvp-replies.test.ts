@@ -19,7 +19,7 @@ async function inviteAndTap(t: Tenant, action: "ACTION_RSVP_YES" | "ACTION_RSVP_
   const guest = await createGuest(t, event.id, { name: "Rhea", allowedCompanions: 2, ...guestOverrides });
   expect((await t.api.post("/api/v1/campaigns", { eventId: event.id, name: "Wave", templateId: tpl.id })).status).toBe(201);
   await runDueJobs();
-  const outbound = await Message.findOne({ organizationId: t.org.id, purpose: "campaign" });
+  const outbound = await Message.findOne({ organizationId: t.org.id, purpose: "invitation" });
   const reply = {
     object: "whatsapp_business_account",
     entry: [
@@ -66,10 +66,13 @@ describe("RSVP quick-reply responses", () => {
     const spy = vi.spyOn(whatsappClient, "sendSessionMessage");
     try {
       const { guest } = await inviteAndTap(t, "ACTION_RSVP_YES");
-      expect(spy).toHaveBeenCalledTimes(2);
-      const [thanks, passMsg] = spy.mock.calls.map(([input]) => input);
+      // Thank-you, QR pass, then the first question.
+      expect(spy).toHaveBeenCalledTimes(3);
+      const [thanks, passMsg, question] = spy.mock.calls.map(([input]) => input);
       expect(thanks.text).toMatch(/^Thank you for confirming, Rhea!/);
       expect(passMsg.image?.link).toMatch(/\/api\/v1\/passes\/qr\/v1\.[^/]+\.png$/);
+
+      expect(question.interactive).toMatchObject({ kind: "buttons", buttons: [{ title: "Only me" }, { title: "2 people" }, { title: "3 people" }] });
 
       const pass = await Pass.findOne({ organizationId: t.org.id, eventGuestId: guest.id });
       expect(pass).not.toBeNull();

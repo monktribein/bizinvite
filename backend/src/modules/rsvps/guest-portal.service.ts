@@ -104,7 +104,8 @@ export async function getGuestPortal(auth: GuestAuthContext) {
       contactPersons: event.contactPersons ?? [],
       dressCode: event.dressCode,
       rsvpConfig: event.rsvpConfig,
-      isPastDeadline: Date.now() > event.rsvpDeadline.getTime(),
+      /** Guests can answer until the last function they are invited to has started. */
+      isPastDeadline: sessions.length ? sessions.every((s) => s.startTime.getTime() <= Date.now()) : event.endDate.getTime() < Date.now(),
       invitationCard: event.invitationCard ?? undefined,
       systemTemplate: sysTemplate
         ? {

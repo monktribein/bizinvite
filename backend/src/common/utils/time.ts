@@ -72,6 +72,13 @@ export function nextLocalTime(date: Date, timeZone: string, hhmm: string): Date 
   return new Date(candidate);
 }
 
+/** The instant at which the local clock shows `hhmm` on the local calendar day containing `date`. */
+export function atLocalTime(date: Date, timeZone: string, hhmm: string): Date {
+  const p = zonedParts(date, timeZone);
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(Date.UTC(p.year, p.month - 1, p.day, h, m) - zoneOffsetMinutes(date, timeZone) * 60000);
+}
+
 /** Hour bucket label ("18:00") in the given zone. */
 export function localHourLabel(date: Date, timeZone: string): string {
   return `${String(zonedParts(date, timeZone).hour).padStart(2, "0")}:00`;

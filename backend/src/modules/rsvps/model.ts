@@ -139,3 +139,31 @@ functionRsvpSchema.plugin(tenantGuardPlugin);
 
 export type FunctionRsvpDoc = HydratedDocument<InferSchemaType<typeof functionRsvpSchema>>;
 export const FunctionRsvp = model("FunctionRsvp", functionRsvpSchema);
+
+/** A guest the organizer's team should phone the day before a function because they never confirmed. */
+const rsvpCallTaskSchema = new Schema(
+  {
+    organizationId: { type: Schema.Types.ObjectId, ref: "Organization", required: true },
+    eventId: { type: Schema.Types.ObjectId, ref: "Event", required: true },
+    eventGuestId: { type: Schema.Types.ObjectId, ref: "EventGuest", required: true },
+    /** Function id, or "event" when the event has no functions. */
+    functionKey: { type: String, required: true },
+    functionName: { type: String, required: true },
+    functionAt: { type: Date, required: true },
+    guestName: { type: String, required: true },
+    mobile: { type: String, required: true },
+    status: { type: String, enum: ["pending", "done"], default: "pending" },
+    outcome: { type: String, enum: ["attending", "declined", "maybe", "no_answer"] },
+    callCount: { type: Number, default: 0 },
+    lastCalledAt: { type: Date },
+    calledBy: { type: String },
+    notes: { type: String, maxlength: 500 },
+  },
+  { ...baseSchemaOptions(), collection: "rsvpCallTasks" }
+);
+rsvpCallTaskSchema.index({ organizationId: 1, eventGuestId: 1, functionKey: 1 }, { unique: true });
+rsvpCallTaskSchema.index({ organizationId: 1, eventId: 1, status: 1, functionAt: 1 });
+rsvpCallTaskSchema.plugin(tenantGuardPlugin);
+
+export type RsvpCallTaskDoc = HydratedDocument<InferSchemaType<typeof rsvpCallTaskSchema>>;
+export const RsvpCallTask = model("RsvpCallTask", rsvpCallTaskSchema);

@@ -26,6 +26,13 @@ export const JOB_TYPES = [
   "daily.attendance-send",
   /** Places an automated confirmation voice call (or mock call) to a pending guest. */
   "voice.call-dispatch",
+  /** Recurring system job: finds guests due an RSVP reminder, and guests to call the day before. */
+  "rsvp.followup-plan",
+  /** Sends one RSVP reminder (10, 5 or 2 days before a function) to one guest. */
+  "rsvp.followup-send",
+  /** Asks a guest who said "Yes" the next question on WhatsApp. */
+  "rsvp.question",
+  "rsvp.details-send",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 

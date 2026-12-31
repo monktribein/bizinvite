@@ -1,3 +1,4 @@
+import { RESPONDED_RSVP_STATUSES } from "../../common/constants/enums";
 import { Errors } from "../../common/errors/app-error";
 import type { ActorContext } from "../../common/utils/context";
 import { systemActor } from "../../common/utils/context";
@@ -38,12 +39,6 @@ export async function saveFunctionRsvpSelection(input: {
   const { organizationId, event, invitation, assignedSessions, source } = input;
   const now = input.now ?? new Date();
 
-  if (source !== "manual_staff_entry" && event.rsvpDeadline && now.getTime() > event.rsvpDeadline.getTime()) {
-    throw Errors.validation("RSVP deadline has passed; please contact the event organizer", {
-      rsvpDeadline: ["RSVP editing cutoff has passed"],
-    });
-  }
-
   const maxAllowedPax = 1 + invitation.allowedCompanions;
   const validSessionIds = new Set(assignedSessions.map((s) => s.id as string));
 
@@ -61,7 +56,17 @@ export async function saveFunctionRsvpSelection(input: {
     }
   }
 
-  for (const fn of input.functions) {
+  // Guests can answer for each function until it starts; functions already under way keep their answer.
+  const startOf = new Map(assignedSessions.map((s) => [s.id as string, s.startTime.getTime()]));
+  const staffEntry = source === "manual_staff_entry" || source === "phone_call";
+  const editable = staffEntry ? input.functions : input.functions.filter((fn) => startOf.get(fn.sessionId)! > now.getTime());
+  if (input.functions.length > 0 && editable.length === 0) {
+    throw Errors.validation("This function has already started; please contact the event organizer", {
+      functions: ["RSVP is closed for functions that have started"],
+    });
+  }
+
+  for (const fn of editable) {
     const existing = await FunctionRsvp.findOne({
       organizationId,
       eventGuestId: invitation._id,
@@ -113,7 +118,10 @@ export async function saveFunctionRsvpSelection(input: {
   const allFnRsvps = await FunctionRsvp.find({ organizationId, eventGuestId: invitation._id });
   const attendingSessions = allFnRsvps.filter((r) => r.status === "attending");
   const hasMaybe = allFnRsvps.some((r) => r.status === "maybe");
-  const overallStatus = attendingSessions.length > 0 ? "attending" : hasMaybe ? "maybe" : "declined";
+  // A "No" to one function is not a "No" to the others the guest has yet to answer.
+  const answered = new Set(allFnRsvps.filter((r) => r.status !== "pending").map((r) => String(r.sessionId)));
+  const hasUnanswered = assignedSessions.some((s) => s.startTime > now && !answered.has(s.id as string));
+  const overallStatus = attendingSessions.length > 0 ? "attending" : hasMaybe ? "maybe" : hasUnanswered ? "incomplete" : "declined";
 
   const maxTotalPax = attendingSessions.reduce((max, r) => Math.max(max, (r.adultsCount ?? 1) + (r.childrenCount ?? 0)), 0);
   const companions = overallStatus === "attending" ? Math.min(Math.max(0, maxTotalPax - 1), invitation.allowedCompanions) : 0;
@@ -185,7 +193,9 @@ export async function saveFunctionRsvpSelection(input: {
   );
 
   // Stops pending-RSVP reminders; event-day / session-specific attendance reminders stay active for attending functions.
-  await cancelPendingRemindersForGuests(organizationId, [invitation.id as string], "rsvp_received");
+  if (RESPONDED_RSVP_STATUSES.includes(overallStatus)) {
+    await cancelPendingRemindersForGuests(organizationId, [invitation.id as string], "rsvp_received");
+  }
 
   await recordAudit(input.actor ?? systemActor(organizationId, source), {
     action: source === "manual_staff_entry" ? "rsvp.manual_update" : "rsvp.guest_response",

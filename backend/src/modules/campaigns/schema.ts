@@ -42,7 +42,16 @@ export const createCampaignSchema = z.object({
   /** One message per invited function, each carrying that function's card. */
   perFunctionCards: z.boolean().default(false),
   /** Add a spoken greeting with the guest's name to the attached video. */
-  personalizedVideo: z.object({ voiceId: z.string().trim().max(100).optional(), language: z.enum(["en", "hi"]).default("hi") }).optional(),
+  personalizedVideo: z
+    .object({
+      voiceId: z.string().trim().max(100).optional(),
+      language: z.enum(["en", "hi"]).default("hi"),
+      script: z.string().trim().max(600).optional(),
+      subtitles: z.boolean().default(true),
+    })
+    .optional(),
+  /** Functions the selected guests are invited to, saved on each guest before sending. [] = all functions. */
+  inviteSessionIds: z.array(objectIdSchema).max(30).optional(),
   /** Deliberate resend to already-invited guests; requires resendReason. */
   isResend: z.boolean().default(false),
   resendReason: z.string().trim().max(500).optional(),
@@ -54,6 +63,9 @@ export const createCampaignSchema = z.object({
 }).refine((d) => !d.isResend || Boolean(d.resendReason?.trim()), {
   message: "A reason is required when resending an invitation",
   path: ["resendReason"],
+}).refine((d) => !d.inviteSessionIds || Boolean(d.targetSegment.eventGuestIds?.length), {
+  message: "Select the guests to invite to these functions",
+  path: ["inviteSessionIds"],
 });
 
 export const updateCampaignSchema = z

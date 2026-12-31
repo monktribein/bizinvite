@@ -5,54 +5,92 @@ import path from "path";
 import { promisify } from "util";
 import { env } from "../../config/env";
 import { logger } from "../../common/utils/logger";
+import { alignmentToWords, Cue, cuesToAss, TimedWord, wordsToCues } from "./subtitles";
 
 const execFileAsync = promisify(execFile);
 
-const MAX_WHATSAPP_VIDEO_BYTES = 16 * 1024 * 1024;
+export const MAX_WHATSAPP_VIDEO_BYTES = 16 * 1024 * 1024;
 const DEFAULT_ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"; // Rachel (multilingual v2)
+const ELEVENLABS_API = "https://api.elevenlabs.io/v1";
 
-export async function generateElevenLabsGreeting(input: {
+export interface GreetingInput {
   guestName: string;
   eventTitle: string;
-  voiceId?: string;
+  /** The functions this guest is invited to, in order. */
+  functionNames?: string[];
   language?: "en" | "hi";
-}): Promise<{ audioBuffer: Buffer | null; usedElevenLabs: boolean }> {
-  if (!env.ELEVENLABS_API_KEY) {
-    return { audioBuffer: null, usedElevenLabs: false };
+  /** The host's own wording, with {guest}, {event} and {functions} filled in per guest. */
+  script?: string;
+  voiceId?: string;
+}
+
+/** What the voice says for one guest; the subtitles show the same words. */
+export function greetingText(input: GreetingInput): string {
+  const names = (input.functionNames ?? []).filter(Boolean);
+  const and = input.language === "hi" ? "aur" : "and";
+  const functions = names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? "");
+  const script = input.script?.trim();
+  if (script) {
+    const values: Record<string, string> = { guest: input.guestName, event: input.eventTitle, functions: functions || input.eventTitle };
+    return script.replace(/\{(guest|event|functions)\}/gi, (_m, key: string) => values[key.toLowerCase()]);
   }
+  return input.language === "hi"
+    ? `Namaste ${input.guestName} ji. Aapko ${input.eventTitle} mein hardik aamantran hai.${functions ? ` Hum ${functions} mein aapka intezaar karenge.` : ""}`
+    : `Namaste ${input.guestName}. You are warmly invited to ${input.eventTitle}.${functions ? ` We look forward to welcoming you at ${functions}.` : ""}`;
+}
+
+/** Speaks a guest's greeting with ElevenLabs and returns when each word is said, for the subtitles. */
+export async function generateElevenLabsGreeting(input: GreetingInput): Promise<{ audioBuffer: Buffer | null; usedElevenLabs: boolean; cues: Cue[]; text: string }> {
+  const text = greetingText(input);
+  const none = { audioBuffer: null, usedElevenLabs: false, cues: [], text };
+  if (!env.ELEVENLABS_API_KEY) return none;
 
   const voiceId = input.voiceId?.trim() || DEFAULT_ELEVENLABS_VOICE_ID;
-  const text =
-    input.language === "hi"
-      ? `Namaste ${input.guestName} ji, aapko ${input.eventTitle} mein hardik aamantran hai.`
-      : `Namaste ${input.guestName}, you are warmly invited to ${input.eventTitle}.`;
-
   try {
-    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+    const res = await fetch(`${ELEVENLABS_API}/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps`, {
       method: "POST",
-      headers: {
-        "xi-api-key": env.ELEVENLABS_API_KEY,
-        "Content-Type": "application/json",
-        Accept: "audio/mpeg",
-      },
-      body: JSON.stringify({
-        text,
-        model_id: "eleven_multilingual_v2",
-        voice_settings: { stability: 0.5, similarity_boost: 0.75 },
-      }),
+      headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, model_id: "eleven_multilingual_v2", voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
+      signal: AbortSignal.timeout(60_000),
     });
-
     if (!res.ok) {
-      logger.warn({ status: res.status }, "ElevenLabs TTS request failed; falling back");
-      return { audioBuffer: null, usedElevenLabs: false };
+      logger.warn({ status: res.status }, "ElevenLabs TTS request failed");
+      return none;
     }
-
-    const arr = await res.arrayBuffer();
-    return { audioBuffer: Buffer.from(arr), usedElevenLabs: true };
+    const body = (await res.json()) as { audio_base64: string; alignment?: Parameters<typeof alignmentToWords>[0] | null };
+    return {
+      audioBuffer: Buffer.from(body.audio_base64, "base64"),
+      usedElevenLabs: true,
+      cues: body.alignment ? wordsToCues(alignmentToWords(body.alignment)) : [],
+      text,
+    };
   } catch (err) {
-    logger.warn({ err: (err as Error).message }, "ElevenLabs TTS error; falling back");
-    return { audioBuffer: null, usedElevenLabs: false };
+    logger.warn({ err: (err as Error).message }, "ElevenLabs TTS error");
+    return none;
   }
+}
+
+/** Subtitle lines for what is said in a video, from ElevenLabs speech-to-text. */
+export async function transcribeVideo(video: Buffer, language?: "en" | "hi"): Promise<Cue[]> {
+  if (!env.ELEVENLABS_API_KEY) throw new Error("Set ELEVENLABS_API_KEY on the server to create subtitles");
+  const form = new FormData();
+  form.append("model_id", "scribe_v2");
+  form.append("tag_audio_events", "false");
+  if (language) form.append("language_code", language);
+  form.append("file", new Blob([new Uint8Array(video)], { type: "video/mp4" }), "video.mp4");
+  const res = await fetch(`${ELEVENLABS_API}/speech-to-text`, {
+    method: "POST",
+    headers: { "xi-api-key": env.ELEVENLABS_API_KEY },
+    body: form,
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) {
+    logger.warn({ status: res.status }, "ElevenLabs speech-to-text request failed");
+    throw new Error(`ElevenLabs could not read the speech (HTTP ${res.status}); check the API key's speech-to-text permission and quota`);
+  }
+  const body = (await res.json()) as { words?: Array<{ text: string; type: string; start?: number | null; end?: number | null }> };
+  const words = (body.words ?? []).filter((w): w is TimedWord & { type: string } => w.type === "word" && typeof w.start === "number" && typeof w.end === "number");
+  return wordsToCues(words);
 }
 
 const ffmpegPath = () => process.env.FFMPEG_PATH || "ffmpeg";
@@ -66,66 +104,117 @@ export async function isFfmpegAvailable(): Promise<boolean> {
   }
 }
 
-/** ffmpeg's description of an input file (it prints this to stderr). */
-async function describeMedia(file: string): Promise<{ seconds: number; hasAudio: boolean }> {
-  const { stderr } = await execFileAsync(ffmpegPath(), ["-hide_banner", "-i", file, "-f", "null", "-"], { maxBuffer: 10 * 1024 * 1024 });
-  const match = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-  if (!match) throw new Error("Could not read the media duration");
-  const inputInfo = stderr.split("Output #0")[0];
-  return { seconds: Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]), hasAudio: inputInfo.includes("Audio:") };
+interface MediaInfo {
+  seconds: number;
+  hasAudio: boolean;
+  width: number;
+  height: number;
 }
 
-/**
- * Plays the spoken greeting over the opening frame, then the host's video with its own sound,
- * so the guest's name never talks over the host.
- */
-export async function composePersonalizedVideo(input: { baseVideo: Buffer; greeting: Buffer }): Promise<Buffer> {
+/** ffmpeg's description of an input file (it prints this to stderr). */
+async function describeMedia(file: string): Promise<MediaInfo> {
+  const { stderr } = await execFileAsync(ffmpegPath(), ["-hide_banner", "-i", file, "-f", "null", "-"], { maxBuffer: 10 * 1024 * 1024 });
+  const inputInfo = stderr.split("Output #0")[0];
+  // Browser recordings carry no duration in the header; the decoded time is in the last progress line.
+  const clock = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(inputInfo) ?? [...stderr.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop();
+  if (!clock) throw new Error("Could not read the media duration");
+  const size = /Video:.*?\s(\d{2,5})x(\d{2,5})/.exec(inputInfo);
+  const turned = /rotation of -?(90|270)/.test(inputInfo);
+  const [width, height] = size ? [Number(size[1]), Number(size[2])] : [0, 0];
+  return {
+    seconds: Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3]),
+    hasAudio: inputInfo.includes("Audio:"),
+    width: turned ? height : width,
+    height: turned ? width : height,
+  };
+}
+
+/** Output size of the scale filter below: at most 720 wide, even numbers. */
+function scaledSize(info: MediaInfo) {
+  const width = Math.floor(Math.min(720, info.width) / 2) * 2;
+  return { width, height: Math.round((info.height * width) / info.width / 2) * 2 };
+}
+const SCALE = "scale='trunc(min(720,iw)/2)*2':-2";
+const STEREO = "aresample=44100,aformat=channel_layouts=stereo";
+const ENCODE = [
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-maxrate", "1600k", "-bufsize", "3200k", "-pix_fmt", "yuv420p",
+  "-c:a", "aac", "-b:a", "128k",
+  "-movflags", "+faststart",
+];
+
+/** Runs a step in its own folder, which is removed afterwards. */
+async function inTempDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "invite-video-"));
   try {
-    const base = path.join(dir, "base.mp4");
-    const voice = path.join(dir, "greeting.mp3");
-    const output = path.join(dir, "invite.mp4");
-    await Promise.all([fs.writeFile(base, input.baseVideo), fs.writeFile(voice, input.greeting)]);
-    const [video, audio] = await Promise.all([describeMedia(base), describeMedia(voice)]);
-    if (!video.hasAudio) throw new Error("The invitation video has no sound track");
-
-    const stereo = "aresample=44100,aformat=channel_layouts=stereo";
-    await execFileAsync(
-      ffmpegPath(),
-      [
-        "-y", "-loglevel", "error",
-        "-i", base,
-        "-i", voice,
-        "-filter_complex",
-        `[0:v]scale='trunc(min(720,iw)/2)*2':-2,tpad=start_duration=${audio.seconds.toFixed(3)}:start_mode=clone,format=yuv420p[v];` +
-          `[1:a]${stereo}[g];[0:a]${stereo}[o];[g][o]concat=n=2:v=0:a=1[a]`,
-        "-map", "[v]", "-map", "[a]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-        "-c:a", "aac", "-b:a", "128k",
-        "-movflags", "+faststart",
-        output,
-      ],
-      { maxBuffer: 10 * 1024 * 1024, timeout: 180_000 }
-    );
-    const result = await fs.readFile(output);
-    if (result.length > MAX_WHATSAPP_VIDEO_BYTES) throw new Error("The personalized video is over WhatsApp's 16 MB limit; upload a shorter video");
-    return result;
+    return await run(dir);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
 }
 
-/** One guest's copy of the host's video, greeting them by name. */
-export async function buildPersonalizedVideo(input: {
-  baseVideo: Buffer;
-  guestName: string;
-  eventTitle: string;
-  voiceId?: string;
-  language?: "en" | "hi";
-}): Promise<Buffer> {
-  const { audioBuffer } = await generateElevenLabsGreeting(input);
+async function encode(dir: string, args: string[]): Promise<Buffer> {
+  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...args, ...ENCODE, "out.mp4"], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
+  const result = await fs.readFile(path.join(dir, "out.mp4"));
+  if (result.length > MAX_WHATSAPP_VIDEO_BYTES) throw new Error("The video is over WhatsApp's 16 MB limit; use a shorter video");
+  return result;
+}
+
+/** Converts any uploaded or browser-recorded video into an MP4 that WhatsApp plays. */
+export async function convertToWhatsAppVideo(input: Buffer): Promise<{ video: Buffer; seconds: number }> {
+  return inTempDir(async (dir) => {
+    await fs.writeFile(path.join(dir, "in"), input);
+    const info = await describeMedia(path.join(dir, "in"));
+    if (!info.width) throw new Error("This file has no video");
+    const video = await encode(dir, [
+      "-i", "in",
+      // A silent track keeps later steps (and WhatsApp) happy when the video has no sound.
+      ...(info.hasAudio ? [] : ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest"]),
+      "-map", "0:v:0", "-map", info.hasAudio ? "0:a:0" : "1:a:0",
+      "-vf", `${SCALE},fps=30`,
+    ]);
+    return { video, seconds: info.seconds };
+  });
+}
+
+/** Writes subtitles into the picture, because WhatsApp shows no separate subtitle track. */
+export async function burnSubtitles(video: Buffer, cues: Cue[]): Promise<Buffer> {
+  return inTempDir(async (dir) => {
+    await fs.writeFile(path.join(dir, "in"), video);
+    const info = await describeMedia(path.join(dir, "in"));
+    await fs.writeFile(path.join(dir, "subs.ass"), cuesToAss(cues, scaledSize(info)));
+    return encode(dir, ["-i", "in", "-vf", `${SCALE},ass=subs.ass`]);
+  });
+}
+
+/**
+ * Plays the spoken greeting over the opening frame, then the host's video with its own sound,
+ * so the guest's name never talks over the host. Greeting subtitles are written into the picture.
+ */
+export async function composePersonalizedVideo(input: { baseVideo: Buffer; greeting: Buffer; cues?: Cue[] }): Promise<Buffer> {
+  return inTempDir(async (dir) => {
+    const base = path.join(dir, "base");
+    const voice = path.join(dir, "greeting.mp3");
+    await Promise.all([fs.writeFile(base, input.baseVideo), fs.writeFile(voice, input.greeting)]);
+    const [video, audio] = await Promise.all([describeMedia(base), describeMedia(voice)]);
+    if (!video.hasAudio) throw new Error("The invitation video has no sound track");
+    const subtitles = Boolean(input.cues?.length);
+    if (subtitles) await fs.writeFile(path.join(dir, "subs.ass"), cuesToAss(input.cues!, scaledSize(video)));
+    return encode(dir, [
+      "-i", "base",
+      "-i", "greeting.mp3",
+      "-filter_complex",
+      `[0:v]${SCALE},tpad=start_duration=${audio.seconds.toFixed(3)}:start_mode=clone${subtitles ? ",ass=subs.ass" : ""},format=yuv420p[v];` +
+        `[1:a]${STEREO}[g];[0:a]${STEREO}[o];[g][o]concat=n=2:v=0:a=1[a]`,
+      "-map", "[v]", "-map", "[a]",
+    ]);
+  });
+}
+
+/** One guest's copy of the host's video, greeting them by name and naming their functions. */
+export async function buildPersonalizedVideo(input: GreetingInput & { baseVideo: Buffer; subtitles?: boolean }): Promise<Buffer> {
+  const { audioBuffer, cues } = await generateElevenLabsGreeting(input);
   if (!audioBuffer) throw new Error("ElevenLabs could not generate the greeting; check the API key, voice ID and quota");
-  return composePersonalizedVideo({ baseVideo: input.baseVideo, greeting: audioBuffer });
+  return composePersonalizedVideo({ baseVideo: input.baseVideo, greeting: audioBuffer, cues: input.subtitles === false ? undefined : cues });
 }
 
 /** Why personalized videos cannot be produced on this server, if anything. */

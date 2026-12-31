@@ -100,6 +100,15 @@ function toRsvpDto(
       })),
     })),
     requirements: requirementDto(requirement),
+    /** WhatsApp question the guest is on after "Yes"; "done" when all are answered. */
+    questionStep: invitation.rsvpQuestion?.step,
+    followUps: (invitation.rsvpFollowUps ?? []).map((f) => ({
+      daysBefore: f.daysBefore,
+      functionName: f.functionName,
+      sentAt: f.sentAt?.toISOString(),
+      status: f.status,
+      error: f.error ?? undefined,
+    })),
     source: rsvp?.source,
     respondedAt: (rsvp?.respondedAt ?? invitation.rsvpResponseTime)?.toISOString(),
     updatedBy: rsvp?.updatedBy ?? undefined,
@@ -229,6 +238,8 @@ export async function getRsvpSummary(organizationId: string, eventId?: string) {
         other: { $sum: { $cond: [{ $eq: ["$dietaryPreference", "other"] }, 1, 0] } },
         accommodation: { $sum: { $cond: [{ $eq: ["$needsAccommodation", true] }, 1, 0] } },
         transport: { $sum: { $cond: [{ $eq: ["$needsTransport", true] }, 1, 0] } },
+        both: { $sum: { $cond: [{ $and: [{ $eq: ["$needsAccommodation", true] }, { $eq: ["$needsTransport", true] }] }, 1, 0] } },
+        neither: { $sum: { $cond: [{ $and: [{ $eq: ["$needsAccommodation", false] }, { $eq: ["$needsTransport", false] }] }, 1, 0] } },
       },
     },
   ]);
@@ -254,6 +265,14 @@ export async function getRsvpSummary(organizationId: string, eventId?: string) {
     },
     accommodationRequestedCount: req?.accommodation ?? 0,
     transportRequestedCount: req?.transport ?? 0,
+    /** Attending guests by their answer to the accommodation / transportation question. */
+    stayCounts: {
+      accommodationOnly: (req?.accommodation ?? 0) - (req?.both ?? 0),
+      transportOnly: (req?.transport ?? 0) - (req?.both ?? 0),
+      both: req?.both ?? 0,
+      none: req?.neither ?? 0,
+      notAnswered: Math.max(0, r.attending - (req?.accommodation ?? 0) - (req?.transport ?? 0) + (req?.both ?? 0) - (req?.neither ?? 0)),
+    },
   };
 }
 

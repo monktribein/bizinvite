@@ -21,6 +21,7 @@ export const processWebhook: Processor = async (job) => {
 export const processRsvpReply: Processor = async (job) => {
   const { organizationId, eventGuestId, status } = requirePayload(job, ["eventGuestId", "status"]);
   if (!["attending", "declined", "maybe"].includes(status)) throw new Error(`Invalid whatsapp.rsvp-reply status: ${status}`);
-  const result = await sendRsvpReply({ organizationId, eventGuestId, status: status as QuickReplyStatus, jobId: String(job._id) });
+  const { sessionId, skipQuestions, continueQuestions } = job.payload as { sessionId?: string; skipQuestions?: boolean; continueQuestions?: boolean };
+  const result = await sendRsvpReply({ organizationId, eventGuestId, status: status as QuickReplyStatus, jobId: String(job._id), sessionId, skipQuestions, continueQuestions });
   return "failed" in result ? failed(String(result.failed)) : completed(result);
 };

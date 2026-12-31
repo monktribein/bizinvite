@@ -18,9 +18,10 @@ import { EventGuest, Guest } from "../guests/model";
 import { Organization } from "../organizations/model";
 import { Pass } from "../passes/model";
 import { saveFunctionRsvpSelection } from "../rsvps/function-rsvp.service";
+import { applyPaxRange, applyQuestionReply, applyStayForm, STAY_CHOICES, tappedPaxRange, upcomingFunctions } from "../rsvps/questions";
 import { setRsvp } from "../rsvps/service";
 import { EventSession } from "../sessions/model";
-import { parseQuickReplyPayload } from "../templates/variables";
+import { isChooseDetailsLabel, parseQuickReplyPayload } from "../templates/variables";
 import { WebhookEvent } from "./model";
 import { handleGuestAssistantMessage } from "../voice-calls/assistant.service";
 import { InboundMessage, inboundMessageSchema, StatusUpdate, statusUpdateSchema, webhookBodySchema } from "./schema";
@@ -146,6 +147,9 @@ const RSVP_YES_WORDS = new Set([
   "yes, i will attend",
   "yes",
   "i will join",
+  "yes i will join",
+  "yes, i will join",
+  "yes i will attend",
   "i will attend",
   "attending",
   "accept",
@@ -167,14 +171,17 @@ const RSVP_NO_WORDS = new Set([
   "cannot make it",
   "unable to attend",
   "nahi",
+  "no, i can't",
+  "no, i can't join",
+  "sorry, i can't join",
 ]);
-const RSVP_MAYBE_WORDS = new Set(["maybe", "not sure", "tentative"]);
+const RSVP_MAYBE_WORDS = new Set(["maybe", "may be", "not sure", "tentative"]);
 
 function inferRsvpAction(buttonPayload: string | undefined, text: string): "ACTION_RSVP_YES" | "ACTION_RSVP_NO" | "ACTION_RSVP_MAYBE" | undefined {
   for (const raw of [buttonPayload, text]) {
     const clean = (raw ?? "").trim().toLowerCase();
     if (!clean) continue;
-    if (RSVP_YES_WORDS.has(clean)) return "ACTION_RSVP_YES";
+    if (RSVP_YES_WORDS.has(clean) || (raw === buttonPayload && isChooseDetailsLabel(clean))) return "ACTION_RSVP_YES";
     if (RSVP_NO_WORDS.has(clean)) return "ACTION_RSVP_NO";
     if (RSVP_MAYBE_WORDS.has(clean)) return "ACTION_RSVP_MAYBE";
   }
@@ -281,6 +288,23 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
       return { outcome: "flow_opted_out", organizationId };
     }
 
+    // The accommodation / transportation form has one answer and no RSVP fields.
+    if (parsed.stay_and_transport !== undefined) {
+      const choice = STAY_CHOICES.find((c) => c === String(parsed.stay_and_transport).toLowerCase());
+      if (!choice) return { outcome: "stay_form_invalid", organizationId };
+      const saved = await applyStayForm(invitation, choice);
+      if (saved.ask) {
+        await enqueueJob({
+          type: "rsvp.question",
+          organizationId,
+          payload: { eventGuestId: invitation.id as string },
+          dedupeKey: `rsvp-question:${msg.id}`,
+          maxAttempts: 3,
+        });
+      }
+      return { outcome: saved.outcome, organizationId };
+    }
+
     const assignedSessions = await EventSession.find({
       organizationId,
       eventId: event._id,
@@ -372,7 +396,8 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
       await enqueueJob({
         type: "whatsapp.rsvp-reply",
         organizationId,
-        payload: { eventGuestId: invitation.id as string, status: result.overallStatus },
+        // The form already asked for people, functions and stay.
+        payload: { eventGuestId: invitation.id as string, status: result.overallStatus, skipQuestions: true },
         dedupeKey: `rsvp-reply:${msg.id}`,
         maxAttempts: 3,
       });
@@ -396,6 +421,57 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
     return { outcome: "opted_in", organizationId };
   }
 
+  // "1-2 Pax (All events)" on the people / functions template.
+  const range = tappedPaxRange(msg.button);
+  if (range) {
+    let saved: Awaited<ReturnType<typeof applyPaxRange>>;
+    try {
+      saved = await applyPaxRange({
+        organizationId,
+        contact,
+        min: range.min,
+        max: range.max,
+        eventGuestId: range.eventGuestId ?? (replyTo?.eventGuestId ? String(replyTo.eventGuestId) : undefined),
+      });
+    } catch (err) {
+      return { outcome: `rsvp_rejected: ${(err as Error).message}`, organizationId };
+    }
+    if (saved.eventGuestId) {
+      // A first "Yes" also gets the confirmation and entry pass before the next question.
+      await enqueueJob({
+        type: saved.newlyAttending ? "whatsapp.rsvp-reply" : "rsvp.question",
+        organizationId,
+        payload: { eventGuestId: saved.eventGuestId, ...(saved.newlyAttending ? { status: "attending", continueQuestions: true } : {}) },
+        dedupeKey: `rsvp-range:${msg.id}`,
+        maxAttempts: 3,
+      });
+    }
+    return { outcome: saved.outcome, organizationId };
+  }
+
+  // Answers to the questions asked after "Yes" (tapped, or typed while a question is open).
+  if (!parsedQuickReply.action) {
+    const answered = await applyQuestionReply({
+      organizationId,
+      contact,
+      payload: buttonPayload,
+      text,
+      eventGuestId: replyTo?.eventGuestId ? String(replyTo.eventGuestId) : undefined,
+    });
+    if (answered) {
+      if (answered.eventGuestId) {
+        await enqueueJob({
+          type: "rsvp.question",
+          organizationId,
+          payload: { eventGuestId: answered.eventGuestId },
+          dedupeKey: `rsvp-question:${msg.id}`,
+          maxAttempts: 3,
+        });
+      }
+      return { outcome: answered.outcome, organizationId };
+    }
+  }
+
   if (action) {
     const candidateId = payloadGuestId ?? (replyTo?.eventGuestId ? String(replyTo.eventGuestId) : undefined);
     // The invitation must belong to the guest who actually sent the reply.
@@ -404,8 +480,23 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
       : await EventGuest.findOne({ organizationId, guestId: contact._id }).sort({ lastInvitedAt: -1, invitedAt: -1, createdAt: -1 });
     if (!invitation) return { outcome: candidateId ? "rsvp_invitation_mismatch" : "rsvp_without_invitation", organizationId };
     const status = action === "ACTION_RSVP_YES" ? "attending" : action === "ACTION_RSVP_NO" ? "declined" : "maybe";
+    const upcoming = await upcomingFunctions(invitation);
+    // A tap on one function's card answers for that function only.
+    const cardFunction =
+      upcoming.length > 1 && replyTo?.sessionId ? upcoming.find((s) => s.id === String(replyTo.sessionId)) : undefined;
+    // "Yes" to the whole invitation is followed by a question about which functions.
+    const targets = cardFunction ? [cardFunction] : status === "attending" ? [] : upcoming;
+    const people = status === "declined" ? 0 : 1 + invitation.confirmedCompanions;
     try {
-      await setRsvp(actor, invitation.id as string, { status, source: "whatsapp_quick_reply" });
+      await setRsvp(actor, invitation.id as string, {
+        status,
+        source: "whatsapp_quick_reply",
+        functions: targets.map((s) => ({ sessionId: s.id as string, status, adultsCount: people, childrenCount: 0 })),
+      });
+      if (!cardFunction && status !== "attending") {
+        // A later "Yes" starts the questions again.
+        await EventGuest.updateOne({ _id: invitation._id, organizationId }, { $unset: { rsvpQuestion: 1 } });
+      }
     } catch (err) {
       return { outcome: `rsvp_rejected: ${(err as Error).message}`, organizationId };
     }
@@ -414,7 +505,7 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
     await enqueueJob({
       type: "whatsapp.rsvp-reply",
       organizationId,
-      payload: { eventGuestId: invitation.id as string, status },
+      payload: { eventGuestId: invitation.id as string, status, ...(cardFunction ? { sessionId: cardFunction.id as string } : {}) },
       dedupeKey: `rsvp-reply:${msg.id}`,
       maxAttempts: 3,
     });

@@ -69,6 +69,16 @@ const eventSchema = new Schema(
       /** Approved template that sends an assigned driver's details to the guest. */
       driverTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
     },
+    /** Automatic RSVP reminders 10, 5 and 2 days before each function, then a call list 1 day before. */
+    rsvpFollowUp: {
+      enabled: { type: Boolean, default: true },
+      /** Approved template with Yes / No / Maybe buttons. Nothing is sent until one is chosen. */
+      templateId: { type: Schema.Types.ObjectId, ref: "Template" },
+      /** Sent when a guest said Yes but left the people / functions question open for a day. */
+      detailsTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
+      /** The same for the accommodation / transportation question; has a WhatsApp Flow button. */
+      stayTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
+    },
     /** Saved digital invitation card selection and editor fields for this event. */
     invitationCard: {
       type: new Schema(

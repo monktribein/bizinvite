@@ -1,6 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { issueGuestAccessToken } from "../src/modules/guests/guest-token";
+import { EventSession } from "../src/modules/sessions/model";
 import { EventGuest } from "../src/modules/guests/model";
 import { FunctionRsvp, GuestRequirement } from "../src/modules/rsvps/model";
 import { app, createEvent, createGuest, setupTenant, useTestDatabase } from "./helpers";
@@ -96,7 +97,7 @@ describe("guest self-service & function-wise RSVP", () => {
     expect(confirm.body.data.transportStatus).toBe("assigned");
   });
 
-  it("blocks guest RSVP edits after rsvpDeadline", async () => {
+  it("accepts guest RSVPs after rsvpDeadline until the function starts", async () => {
     const t = await setupTenant();
     const past = new Date(Date.now() - 86400_000).toISOString();
     const event = await createEvent(t, { rsvpDeadline: past });
@@ -104,8 +105,8 @@ describe("guest self-service & function-wise RSVP", () => {
       await t.api.post("/api/v1/sessions", {
         eventId: event.id,
         name: "Sangeet",
-        startTime: "2027-01-11T19:00:00.000Z",
-        endTime: "2027-01-11T23:00:00.000Z",
+        startTime: new Date(Date.now() + 86400_000).toISOString(),
+        endTime: new Date(Date.now() + 90000_000).toISOString(),
       })
     ).body.data;
 
@@ -113,9 +114,12 @@ describe("guest self-service & function-wise RSVP", () => {
     const inv = await EventGuest.findOne({ _id: guest.id, organizationId: t.org.id });
     const { token } = await issueGuestAccessToken(inv!);
 
-    const res = await request(app)
-      .post(`/api/v1/guest/${token}/rsvp`)
-      .send({ functions: [{ sessionId: fn.id, status: "attending", adultsCount: 1, childrenCount: 0 }] });
-    expect(res.status).toBe(422);
+    const answer = () =>
+      request(app)
+        .post(`/api/v1/guest/${token}/rsvp`)
+        .send({ functions: [{ sessionId: fn.id, status: "attending", adultsCount: 1, childrenCount: 0 }] });
+    expect((await answer()).status).toBe(200);
+    await EventSession.updateOne({ _id: fn.id, organizationId: t.org.id }, { $set: { startTime: new Date(Date.now() - 3600_000) } });
+    expect((await answer()).status).toBe(422);
   });
 });

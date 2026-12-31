@@ -16,6 +16,7 @@ export interface SchedulerOptions {
 const RECURRING_JOBS = [
   { type: "reminder.plan" as const, dedupeKey: "system:reminder.plan" },
   { type: "daily.attendance-plan" as const, dedupeKey: "system:daily.attendance-plan" },
+  { type: "rsvp.followup-plan" as const, dedupeKey: "system:rsvp.followup-plan" },
 ];
 
 /** Creates the recurring jobs if missing, and revives them if they ever stopped. Safe to run from many processes. */
