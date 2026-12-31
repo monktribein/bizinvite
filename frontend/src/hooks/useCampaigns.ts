@@ -129,10 +129,10 @@ export function useCampaignRecipients(campaignId: string | null, status?: Recipi
 }
 
 /** Live count of who the campaign form's audience reaches. */
-export function useAudiencePreview(eventId: string, targetSegment: CampaignTargetSegment, enabled: boolean) {
+export function useAudiencePreview(eventId: string, targetSegment: CampaignTargetSegment, isResend: boolean, enabled: boolean) {
   return useQuery({
-    queryKey: ["audience_preview", eventId, targetSegment],
-    queryFn: () => campaignService.previewAudience({ eventId, targetSegment }),
+    queryKey: ["audience_preview", eventId, targetSegment, isResend],
+    queryFn: () => campaignService.previewAudience({ eventId, targetSegment, isResend }),
     enabled: enabled && !!eventId,
     staleTime: 5_000,
   });

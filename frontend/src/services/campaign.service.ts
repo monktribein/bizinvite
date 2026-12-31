@@ -159,7 +159,7 @@ export const campaignService = {
   },
 
   /** How many guests a segment or selection reaches, and how many consent rules would suppress. */
-  async previewAudience(input: { eventId: string; targetSegment: CampaignTargetSegment }): Promise<AudiencePreview> {
+  async previewAudience(input: { eventId: string; targetSegment: CampaignTargetSegment; isResend?: boolean }): Promise<AudiencePreview> {
     if (isMockEnabled()) {
       return mockAdapter.previewAudience(input.eventId, input.targetSegment);
     }

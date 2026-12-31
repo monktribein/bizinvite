@@ -18,7 +18,7 @@ export type RecipientStatus =
 export type TemplateApprovalStatus = "APPROVED" | "PENDING" | "REJECTED";
 
 export interface TemplateButton {
-  type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER";
+  type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER" | "FLOW";
   text: string;
   payload?: string;
   url?: string;
@@ -174,7 +174,9 @@ export type CreateCampaignInput = Partial<Omit<Campaign, "media">> & {
   mediaId?: string;
   useBuiltInCard?: boolean;
   perFunctionCards?: boolean;
-  personalizedVideo?: { voiceId?: string; language: "hi" | "en" };
+  personalizedVideo?: { voiceId?: string; language: "hi" | "en"; script?: string; subtitles?: boolean };
+  /** Saved on the selected guests before sending. [] = all functions. */
+  inviteSessionIds?: string[];
   isResend?: boolean;
   resendReason?: string;
   /** Only save the campaign; it is sent later with "Send now". */

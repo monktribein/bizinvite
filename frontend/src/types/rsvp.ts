@@ -13,7 +13,7 @@ export interface GuestRequirement {
 export interface FunctionRsvpDto {
   sessionId: string;
   sessionName: string;
-  status: "pending" | "attending" | "declined" | "maybe";
+  status: "pending" | "attending" | "declined" | "maybe" | "cancelled";
   adultsCount: number;
   childrenCount: number;
   source?: string;
@@ -58,6 +58,9 @@ export interface RSVPRecord {
   attendingSessionIds: string[];
   functionRsvps?: FunctionRsvpDto[];
   requirements: GuestRequirement;
+  /** Question the guest is on after saying Yes on WhatsApp. */
+  questionStep?: "pax" | "functions" | "stay" | "done";
+  followUps?: Array<{ daysBefore: number; functionName: string; sentAt?: string; status: "sent" | "failed"; error?: string }>;
   source?:
     | "whatsapp_flow"
     | "whatsapp_button"
@@ -98,4 +101,5 @@ export interface RSVPSummary {
   };
   accommodationRequestedCount: number;
   transportRequestedCount: number;
+  stayCounts?: { accommodationOnly: number; transportOnly: number; both: number; none: number; notAnswered: number };
 }

@@ -1,10 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { DashboardShell } from "@/components/layout/DashboardShell";
 import { useAudiencePreview, useCampaigns } from "@/hooks/useCampaigns";
 import { useEvents } from "@/hooks/useEvents";
 import { useGuests } from "@/hooks/useGuests";
+import { FunctionPicker } from "@/components/guests/FunctionPicker";
+import { MediaAsset, mediaLibraryApi } from "@/lib/api/media-library";
 import { GuestPicker } from "@/components/campaigns/GuestPicker";
 import { useAuth } from "@/lib/auth/context";
 import { campaignService } from "@/services/campaign.service";
@@ -160,6 +164,9 @@ export default function CampaignsPage() {
   const currentEvent = events.find((e) => e.id === currentEventId);
   const eventSessions = currentEvent?.sessions ?? [];
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  // Functions to invite the selected guests to; saved on the guests when the invitation is sent.
+  const [chooseFunctions, setChooseFunctions] = useState(false);
+  const [inviteTo, setInviteTo] = useState<string[] | null>([]);
   const toggleSessionId = (id: string) =>
     setSelectedSessionIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
@@ -193,14 +200,17 @@ export default function CampaignsPage() {
     else if (segmentChoice === "invited") segment.onlyInvited = true;
     else if (segmentChoice !== "all") segment.category = segmentChoice;
     if (usingSelection) segment.eventGuestIds = pickedIds;
-    if (selectedSessionIds.length > 0) segment.sessionIds = selectedSessionIds;
+    if (!usingSelection && selectedSessionIds.length > 0) segment.sessionIds = selectedSessionIds;
     return segment;
   };
   const targetSegment = buildTargetSegment();
   const audienceBlocked = audienceMode === "selected" && pickedIds.length === 0;
+  const [isResend, setIsResend] = useState(false);
+  const effectiveIsResend = isResend || segmentChoice === "invited";
   const { data: audience, isFetching: isLoadingAudience } = useAudiencePreview(
     currentEventId,
     targetSegment,
+    effectiveIsResend,
     isNewCampaignModalOpen && !audienceBlocked && can("campaigns:create")
   );
 
@@ -211,7 +221,11 @@ export default function CampaignsPage() {
   };
 
   const [scheduleChoice, setScheduleChoice] = useState<"now" | "later">("now");
-  const [scheduledDateTime, setScheduledDateTime] = useState("2026-10-01T10:00");
+  const [scheduledDateTime, setScheduledDateTime] = useState(() => {
+    // Tomorrow at 10:00, in the format the date input expects.
+    const d = new Date(Date.now() + 24 * 3600 * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T10:00`;
+  });
   const [mappingTemplate, setMappingTemplate] = useState<WhatsAppTemplate | null>(null);
   const [launchError, setLaunchError] = useState("");
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
@@ -251,6 +265,13 @@ export default function CampaignsPage() {
   const [voiceId, setVoiceId] = useState("");
   const [voiceLanguage, setVoiceLanguage] = useState<"hi" | "en">("hi");
   const [videoPreviewBusy, setVideoPreviewBusy] = useState(false);
+  const [voiceScript, setVoiceScript] = useState("");
+  const [voiceSubtitles, setVoiceSubtitles] = useState(true);
+  const { data: library = [] } = useQuery({
+    queryKey: ["media_library", currentEventId],
+    queryFn: () => mediaLibraryApi.list(currentEventId),
+    enabled: isNewCampaignModalOpen && !!currentEventId,
+  });
 
   const clearMedia = () => {
     if (mediaPreview) URL.revokeObjectURL(mediaPreview.url);
@@ -263,6 +284,22 @@ export default function CampaignsPage() {
     setMediaError("");
     setLaunchError("");
     setIsNewCampaignModalOpen(false);
+  };
+
+  const pickFromLibrary = async (asset: MediaAsset) => {
+    setMediaError("");
+    clearMedia();
+    setIsUploadingMedia(true);
+    try {
+      const blob = await mediaLibraryApi.file(asset.mediaId);
+      const type: CampaignMediaType = asset.kind === "video" ? "video" : "image";
+      setMediaPreview({ url: URL.createObjectURL(blob), type, name: asset.title });
+      setCampaignMedia({ id: asset.mediaId, type, mimeType: asset.mimeType, size: blob.size, filename: asset.title });
+    } catch (err) {
+      setMediaError(errorMessage(err, "Could not open this file."));
+    } finally {
+      setIsUploadingMedia(false);
+    }
   };
 
   const handleMediaSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -309,6 +346,8 @@ export default function CampaignsPage() {
   // WhatsApp only carries media as the template header, so the approved template must declare a matching one
   const templateMediaType: CampaignMediaType | null =
     selectedTemplate?.headerType === "IMAGE" ? "image" : selectedTemplate?.headerType === "VIDEO" ? "video" : null;
+  /** One video per function: a VIDEO template with "per function" chosen. */
+  const functionVideos = cardMode === "functions" && templateMediaType === "video";
   const mediaTemplateMismatch =
     !!campaignMedia && selectedTemplate?.source !== "local" && campaignMedia.type !== templateMediaType;
   // Meta rejects a media-header template sent without media.
@@ -319,6 +358,7 @@ export default function CampaignsPage() {
     !campaignMedia &&
     !selectedTemplate.headerMediaUrl &&
     !(cardMode !== "upload" && selectedTemplate.headerType === "IMAGE") &&
+    !functionVideos &&
     !(includePass && selectedTemplate.headerType === "IMAGE");
 
   // How the QR pass reaches the guest: as the IMAGE header, or as the pass code / link in the text.
@@ -331,18 +371,29 @@ export default function CampaignsPage() {
   const passUndeliverable = includePass && !!selectedTemplate && selectedTemplate.source !== "local" && !qrAsHeader && !passInText;
 
   const [isSubmitting, setIsSubmitting] = useState<"send" | "draft" | null>(null);
-  const [isResend, setIsResend] = useState(false);
   const [resendReason, setResendReason] = useState("");
-  const effectiveIsResend = isResend || segmentChoice === "invited";
+
+  // The functions being invited to, or all of them.
+  const chosenSessions = usingSelection && chooseFunctions && inviteTo ? eventSessions.filter((s) => inviteTo.includes(s.id)) : eventSessions;
+  const sessionsWithoutVideo = chosenSessions.filter((s) => s.status !== "cancelled" && !s.videoMediaId);
 
   const previewNamedVideo = async () => {
-    if (!campaignMedia) return;
+    const chosen = chosenSessions;
+    const first = functionVideos ? chosen.find((s) => s.videoMediaId) : undefined;
+    const mediaId = campaignMedia?.id ?? first?.videoMediaId;
+    if (!mediaId) {
+      setMediaError("Choose a video for a function first.");
+      return;
+    }
     setMediaError("");
     setVideoPreviewBusy(true);
     try {
       const res = await apiClient.post<Blob>("/api/v1/invitations/personalized-video/render", {
-        mediaId: campaignMedia.id,
+        mediaId,
         guestName: "Rahul",
+        functionNames: (first ? [first] : chosen).map((s) => s.name),
+        script: voiceScript.trim() || undefined,
+        subtitles: voiceSubtitles,
         eventTitle: currentEvent?.name ?? "our celebration",
         language: voiceLanguage,
         voiceId: voiceId.trim() || undefined,
@@ -373,6 +424,11 @@ export default function CampaignsPage() {
       return;
     }
 
+    if (usingSelection && chooseFunctions && inviteTo?.length === 0) {
+      setLaunchError("Choose at least one function for these guests.");
+      return;
+    }
+
     setLaunchError("");
     setIsSubmitting(draft ? "draft" : "send");
     try {
@@ -384,7 +440,10 @@ export default function CampaignsPage() {
         useBuiltInCard: cardMode === "builtin",
         perFunctionCards: cardMode === "functions" || undefined,
         personalizedVideo:
-          sayName && campaignMedia?.type === "video" ? { voiceId: voiceId.trim() || undefined, language: voiceLanguage } : undefined,
+          sayName && (campaignMedia?.type === "video" || functionVideos)
+            ? { voiceId: voiceId.trim() || undefined, language: voiceLanguage, script: voiceScript.trim() || undefined, subtitles: voiceSubtitles }
+            : undefined,
+        inviteSessionIds: usingSelection && chooseFunctions ? (inviteTo ?? []) : undefined,
         includePass: includePass && cardMode !== "functions",
         isResend: effectiveIsResend || undefined,
         resendReason: effectiveIsResend ? resendReason.trim() : undefined,
@@ -415,6 +474,56 @@ export default function CampaignsPage() {
     e.preventDefault();
     void submitCampaign(false);
   };
+
+  const voiceOptions = (
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3 text-xs">
+      <label className="flex items-start gap-2 font-semibold text-slate-800 cursor-pointer">
+        <input type="checkbox" className="mt-0.5" checked={sayName} onChange={(e) => setSayName(e.target.checked)} />
+        <span>
+          Greet each guest before the video
+          <span className="block font-normal text-slate-500">A voice says the guest&apos;s name and the functions they are invited to.</span>
+        </span>
+      </label>
+      {sayName && (
+        <>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-1">
+              <input type="radio" checked={voiceLanguage === "hi"} onChange={() => setVoiceLanguage("hi")} /> Hindi
+            </label>
+            <label className="flex items-center gap-1">
+              <input type="radio" checked={voiceLanguage === "en"} onChange={() => setVoiceLanguage("en")} /> English
+            </label>
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={voiceSubtitles} onChange={(e) => setVoiceSubtitles(e.target.checked)} /> Show subtitles
+            </label>
+          </div>
+          <label className="block font-semibold text-slate-700">
+            Your own words (optional)
+            <textarea
+              value={voiceScript}
+              onChange={(e) => setVoiceScript(e.target.value)}
+              maxLength={600}
+              rows={2}
+              placeholder="Namaste {guest} ji, aapko {event} ke {functions} mein aamantran hai."
+              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-normal text-slate-900"
+            />
+            <span className="mt-1 block font-normal text-slate-500">
+              {"{guest}"}, {"{event}"} and {"{functions}"} are filled in for each guest.
+            </span>
+          </label>
+          <Input
+            label="ElevenLabs Voice ID"
+            value={voiceId}
+            onChange={(e) => setVoiceId(e.target.value)}
+            helperText="Paste the ID of your cloned voice; empty uses a stock voice"
+          />
+          <Button type="button" variant="outline" size="sm" isLoading={videoPreviewBusy} onClick={() => void previewNamedVideo()}>
+            Preview with a sample name
+          </Button>
+        </>
+      )}
+    </div>
+  );
 
 
   return (
@@ -909,7 +1018,7 @@ export default function CampaignsPage() {
             </div>
           </div>
 
-          {eventSessions.length > 0 && (
+          {eventSessions.length > 0 && !usingSelection && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
@@ -983,6 +1092,22 @@ export default function CampaignsPage() {
 
             {audienceMode === "selected" && (
               <GuestPicker guests={eventGuests} selectedIds={pickedIds} onChange={setPickedIds} isLoading={isLoadingGuests} />
+            )}
+            {usingSelection && eventSessions.length > 0 && (
+              <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+                <label className="flex items-start gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={chooseFunctions} onChange={(e) => setChooseFunctions(e.target.checked)} />
+                  <span>
+                    Choose which functions these guests are invited to
+                    <span className="block font-normal text-slate-500">
+                      {chooseFunctions
+                        ? "This replaces the functions saved on these guests. Their card, video and voice follow this choice."
+                        : "Off: each guest keeps the functions already saved on the Guests page."}
+                    </span>
+                  </span>
+                </label>
+                {chooseFunctions && <FunctionPicker sessions={eventSessions} value={inviteTo} onChange={setInviteTo} />}
+              </div>
             )}
             {audienceBlocked ? (
               <p className="text-xs text-slate-500">Tick one or more guests to invite.</p>
@@ -1106,7 +1231,7 @@ export default function CampaignsPage() {
                       : "border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
-                  A Card per Function
+                  Card or Video per Function
                 </button>
                 <button
                   type="button"
@@ -1125,10 +1250,24 @@ export default function CampaignsPage() {
             </div>
 
             {cardMode === "functions" ? (
-              <p className="rounded-lg bg-rose-50 p-3 text-xs text-rose-900">
-                Each guest gets one WhatsApp message for every function they are invited to, with that function&apos;s card. A guest invited to 3
-                functions gets 3 messages. Upload your own artwork under Events → Edit. The template needs an IMAGE header.
-              </p>
+              <>
+                <p className="rounded-lg bg-rose-50 p-3 text-xs text-rose-900">
+                  Each guest gets one WhatsApp message for every function they are invited to, with that function&apos;s{" "}
+                  {functionVideos ? "video" : "card"}. A guest invited to 3 functions gets 3 messages. An IMAGE template sends cards and a VIDEO template
+                  sends videos. Set them under{" "}
+                  <Link href="/dashboard/media" className="font-semibold underline">
+                    Cards &amp; Videos
+                  </Link>
+                  .
+                </p>
+                {functionVideos && sessionsWithoutVideo.length > 0 && (
+                  <p className="text-xs text-amber-700">
+                    No video chosen for: {sessionsWithoutVideo.map((s) => s.name).join(", ")}
+                  </p>
+                )}
+                {functionVideos && voiceOptions}
+                {mediaError && <p className="text-xs text-rose-600">{mediaError}</p>}
+              </>
             ) : cardMode === "builtin" ? (
               <>
               <div className="rounded-xl bg-[#1f1916] p-3 flex items-center gap-3">
@@ -1207,35 +1346,29 @@ export default function CampaignsPage() {
                   </label>
                 )}
 
-                {campaignMedia?.type === "video" && (
-                  <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
-                    <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                      <input type="checkbox" checked={sayName} onChange={(e) => setSayName(e.target.checked)} />
-                      Say each guest&apos;s name before the video
-                    </label>
-                    {sayName && (
-                      <>
-                        <Input
-                          label="ElevenLabs Voice ID"
-                          value={voiceId}
-                          onChange={(e) => setVoiceId(e.target.value)}
-                          helperText="Paste the ID of your cloned voice; empty uses a stock voice"
-                        />
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label className="flex items-center gap-1">
-                            <input type="radio" checked={voiceLanguage === "hi"} onChange={() => setVoiceLanguage("hi")} /> Hindi
-                          </label>
-                          <label className="flex items-center gap-1">
-                            <input type="radio" checked={voiceLanguage === "en"} onChange={() => setVoiceLanguage("en")} /> English
-                          </label>
-                          <Button type="button" variant="outline" size="sm" isLoading={videoPreviewBusy} onClick={() => void previewNamedVideo()}>
-                            Preview with a sample name
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                {library.length > 0 && !mediaPreview && (
+                  <label className="block text-xs text-slate-700">
+                    Or choose from Cards &amp; Videos
+                    <select
+                      value=""
+                      disabled={isUploadingMedia}
+                      onChange={(e) => {
+                        const asset = library.find((a) => a.id === e.target.value);
+                        if (asset) void pickFromLibrary(asset);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    >
+                      <option value="">{isUploadingMedia ? "Opening..." : "Choose a saved card or video"}</option>
+                      {library.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.kind === "video" ? "Video" : "Card"}: {a.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
+
+                {campaignMedia?.type === "video" && voiceOptions}
 
                 {mediaError && <p className="text-xs text-rose-600">{mediaError}</p>}
               </>

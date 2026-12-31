@@ -21,6 +21,8 @@ import {
   TableCell,
   TableEmptyState,
 } from "@/components/ui/Table";
+import { CallList } from "@/components/rsvp/CallList";
+import { FollowUpPanel } from "@/components/rsvp/FollowUpPanel";
 import { RSVP_STATUS_CONFIG } from "@/config/constants";
 import { formatDate, formatNumber } from "@/lib/utils/formatters";
 import {
@@ -30,6 +32,12 @@ import {
   Edit3,
   Search,
 } from "lucide-react";
+
+const WAITING_FOR: Record<string, string> = {
+  pax: "Asked how many people",
+  functions: "Asked which functions",
+  stay: "Asked about accommodation",
+};
 
 export default function RSVPPage() {
   const { currentEventId, can } = useAuth();
@@ -182,8 +190,13 @@ export default function RSVPPage() {
           <div>
             <span className="text-xs text-slate-500 font-medium">Hotel Accommodation</span>
             <p className="text-sm font-bold text-slate-900 mt-0.5">
-              {summary?.accommodationRequestedCount || 0} Rooms Requested
+              {summary?.accommodationRequestedCount || 0} guests need a room
             </p>
+            {summary?.stayCounts && (
+              <p className="text-[11px] text-slate-500">
+                {summary.stayCounts.both} of them also need transport
+              </p>
+            )}
           </div>
         </div>
 
@@ -192,13 +205,21 @@ export default function RSVPPage() {
             <Car className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xs text-slate-500 font-medium">Airport / Station Transfers</span>
+            <span className="text-xs text-slate-500 font-medium">Transportation</span>
             <p className="text-sm font-bold text-slate-900 mt-0.5">
-              {summary?.transportRequestedCount || 0} Pickups Scheduled
+              {summary?.transportRequestedCount || 0} guests need transport
             </p>
+            {summary?.stayCounts && (
+              <p className="text-[11px] text-slate-500">
+                {summary.stayCounts.none} need nothing, {summary.stayCounts.notAnswered} not answered yet
+              </p>
+            )}
           </div>
         </div>
       </div>
+
+      {currentEventId && <CallList key={`calls-${currentEventId}`} eventId={currentEventId} canUpdate={can("rsvp:update")} />}
+      {currentEventId && <FollowUpPanel key={`follow-${currentEventId}`} eventId={currentEventId} canEdit={can("reminders:configure")} />}
 
       {/* Function-wise RSVP Summary */}
       {(functionSummary?.length ?? 0) > 0 && (
@@ -262,6 +283,7 @@ export default function RSVPPage() {
               <option value="attending">Attending</option>
               <option value="declined">Declined</option>
               <option value="maybe">Maybe</option>
+              <option value="incomplete">Answered some functions</option>
               <option value="no_response">Pending / No Response</option>
             </select>
           </div>
@@ -344,6 +366,17 @@ export default function RSVPPage() {
                             ))}
                           </div>
                         )}
+                        {r.questionStep && r.questionStep !== "done" && (
+                          <span className="mt-0.5 block text-[10px] text-amber-700">{WAITING_FOR[r.questionStep]}</span>
+                        )}
+                        {(r.followUps?.length ?? 0) > 0 && (
+                          <span
+                            className="mt-0.5 block text-[10px] text-slate-500"
+                            title={r.followUps!.map((f) => `${f.functionName}: ${f.daysBefore} days before, ${f.status}${f.error ? ` (${f.error})` : ""}`).join("\n")}
+                          >
+                            Reminders: {r.followUps!.map((f) => `${f.daysBefore} days${f.status === "failed" ? " (failed)" : ""}`).join(", ")}
+                          </span>
+                        )}
                         {r.respondedAt && (
                           <span className="text-[10px] text-slate-400 block mt-0.5">
                             {formatDate(r.respondedAt)}
@@ -380,11 +413,13 @@ export default function RSVPPage() {
                           )}
                           {r.requirements?.needsTransport && (
                             <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
-                              Airport Transfer
+                              Transportation
                             </span>
                           )}
                           {!r.requirements?.needsAccommodation && !r.requirements?.needsTransport && (
-                            <span className="text-[10px] text-slate-400">None</span>
+                            <span className="text-[10px] text-slate-500">
+                              {r.requirements?.needsAccommodation === false && r.requirements?.needsTransport === false ? "Not needed" : "Not answered"}
+                            </span>
                           )}
                         </div>
                       </TableCell>

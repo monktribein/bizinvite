@@ -40,6 +40,9 @@ export interface EventSession {
   capacity?: number;
   /** The host uploaded artwork for this function's invitation card. */
   hasCustomCard?: boolean;
+  cardMediaId?: string;
+  /** Video used for this function when invitations go out as one video per function. */
+  videoMediaId?: string;
 }
 
 export interface EventCheckInConfig {

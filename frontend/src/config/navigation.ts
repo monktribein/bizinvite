@@ -15,6 +15,7 @@ import {
   CreditCard,
   Car,
   Contact,
+  Clapperboard,
 } from "lucide-react";
 import { Permission } from "@/types/auth";
 
@@ -49,6 +50,12 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     title: "Invitations",
     href: "/dashboard/campaigns",
     icon: Send,
+    requiredPermission: "campaigns:view",
+  },
+  {
+    title: "Cards & Videos",
+    href: "/dashboard/media",
+    icon: Clapperboard,
     requiredPermission: "campaigns:view",
   },
   {
