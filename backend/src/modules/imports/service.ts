@@ -9,7 +9,7 @@ import { getRemainingGuestCapacity } from "../billing/entitlements.service";
 import { findEventOrThrow } from "../events/service";
 import { GuestGroup } from "../guest-groups/model";
 import { Consent, EventGuest, Guest } from "../guests/model";
-import { defaultCountryCode } from "../guests/service";
+import { defaultCountryCode, restoreInvitations } from "../guests/service";
 import {
   autoMapColumns,
   ColumnMapping,
@@ -343,6 +343,9 @@ export async function processImport(organizationId: string, importId: string, us
         };
       });
       const result = await EventGuest.bulkWrite(invitationOps as never, { ordered: false });
+      // Importing a deleted guest again brings them back.
+      const imported = await EventGuest.find({ organizationId, eventId, guestId: { $in: contacts.map((c) => c._id) } }).select("_id");
+      await restoreInvitations(organizationId, imported.map((e) => e.id as string));
       summary.createdCount += result.upsertedCount;
       summary.updatedCount += toApply.length - result.upsertedCount;
       summary.successfulRows += toApply.length;

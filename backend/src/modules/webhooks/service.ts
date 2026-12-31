@@ -476,8 +476,8 @@ async function applyInbound(msg: InboundMessage, phoneNumberId?: string): Promis
     const candidateId = payloadGuestId ?? (replyTo?.eventGuestId ? String(replyTo.eventGuestId) : undefined);
     // The invitation must belong to the guest who actually sent the reply.
     const invitation = candidateId
-      ? await EventGuest.findOne({ _id: candidateId, organizationId, guestId: contact._id })
-      : await EventGuest.findOne({ organizationId, guestId: contact._id }).sort({ lastInvitedAt: -1, invitedAt: -1, createdAt: -1 });
+      ? await EventGuest.findOne({ _id: candidateId, organizationId, guestId: contact._id, rsvpStatus: { $ne: "cancelled" } })
+      : await EventGuest.findOne({ organizationId, guestId: contact._id, rsvpStatus: { $ne: "cancelled" } }).sort({ lastInvitedAt: -1, invitedAt: -1, createdAt: -1 });
     if (!invitation) return { outcome: candidateId ? "rsvp_invitation_mismatch" : "rsvp_without_invitation", organizationId };
     const status = action === "ACTION_RSVP_YES" ? "attending" : action === "ACTION_RSVP_NO" ? "declined" : "maybe";
     const upcoming = await upcomingFunctions(invitation);

@@ -271,3 +271,25 @@ describe("room details", () => {
     expect(old?.assignedRoom).toBeUndefined();
   });
 });
+
+describe("deleting a guest", () => {
+  it("removes them from the list and their room, and lets them be added again afresh", async () => {
+    const t = await tenantWithCredits();
+    const eventId = (await wedding(t)).id;
+    const guest = await createGuest(t, eventId);
+    const arranged = await t.api
+      .post("/api/v1/logistics/rooms/auto-arrange", { eventId, hotelName: "Grand Palace Hotel", eventGuestIds: [guest.id], totalPax: 2 })
+      .expect(201);
+    await request(app).delete(`/api/v1/guests/${guest.id}`).set("Authorization", `Bearer ${t.token}`).expect(200);
+
+    expect((await t.api.get(`/api/v1/guests?eventId=${eventId}`).expect(200)).body.data).toHaveLength(0);
+    const overview = await t.api.get(`/api/v1/logistics/overview?eventId=${eventId}`).expect(200);
+    expect(overview.body.data.rooms.find((r: { _id: string }) => r._id === arranged.body.data.rooms[0].id).assignedGuestIds).toHaveLength(0);
+
+    const again = await createGuest(t, eventId, { mobile: guest.mobile, name: "Back Again" });
+    expect(again.id).toBe(guest.id);
+    const list = await t.api.get(`/api/v1/guests?eventId=${eventId}`).expect(200);
+    expect(list.body.data).toHaveLength(1);
+    expect(list.body.data[0]).toMatchObject({ name: "Back Again", rsvpStatus: "no_response" });
+  });
+});

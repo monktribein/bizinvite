@@ -294,6 +294,7 @@ export interface SetRsvpInput {
 export async function setRsvp(actor: ActorContext, eventGuestId: string, input: SetRsvpInput) {
   const invitation = await EventGuest.findOne({ _id: eventGuestId, organizationId: actor.organizationId });
   if (!invitation) throw Errors.notFound("Guest");
+  if (invitation.rsvpStatus === "cancelled") throw Errors.conflict("This guest has been removed from the event");
   const event = await Event.findOne({ _id: invitation.eventId, organizationId: actor.organizationId });
   if (!event) throw Errors.notFound("Event");
   if (event.status === "cancelled") throw Errors.conflict("This event has been cancelled");

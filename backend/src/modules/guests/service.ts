@@ -7,6 +7,8 @@ import type { Pagination } from "../../common/validators/common";
 import { recordAudit } from "../audit";
 import { assertGuestCapacity } from "../billing/entitlements.service";
 import { findEventOrThrow } from "../events/service";
+import { HotelRoom, TransportTrip } from "../logistics/model";
+import { FunctionRsvp, GuestRequirement, Rsvp } from "../rsvps/model";
 import { GuestGroup } from "../guest-groups/model";
 import { Organization } from "../organizations/model";
 import { cancelPendingRemindersForGuests } from "../reminder-rules/service";
@@ -96,7 +98,8 @@ export async function listGuests(organizationId: string, filters: ListGuestsFilt
   if (filters.eventId) query.eventId = filters.eventId;
   if (filters.category) query.category = filters.category;
   if (filters.isVip !== undefined) query.isVip = filters.isVip;
-  if (filters.rsvpStatus) query.rsvpStatus = filters.rsvpStatus;
+  // Deleted (withdrawn) guests are kept for history but only listed when asked for.
+  query.rsvpStatus = filters.rsvpStatus ?? { $ne: "cancelled" };
   if (filters.checkInStatus) query.checkInStatus = filters.checkInStatus;
   if (filters.groupId) query.groupId = filters.groupId;
   if (filters.search) {
@@ -149,7 +152,7 @@ export async function createGuest(actor: ActorContext, input: CreateGuestInput) 
   let createdContact = false;
   if (contact) {
     const existingInvitation = await guestRepository.findInvitationForEvent(actor.organizationId, event.id, contact.id);
-    if (existingInvitation) {
+    if (existingInvitation && existingInvitation.rsvpStatus !== "cancelled") {
       throw Errors.conflict(`A guest with mobile ${mobile.e164} is already on this event`, {
         existingGuestId: existingInvitation.id,
         existingGuestName: existingInvitation.name,
@@ -173,21 +176,32 @@ export async function createGuest(actor: ActorContext, input: CreateGuestInput) 
     }
   }
 
+  const invitationFields = {
+    groupId: input.groupId ?? undefined,
+    name: contact.name,
+    mobile: contact.mobile,
+    category: contact.category,
+    isVip: contact.isVip,
+    invitedSessionIds: input.invitedSessionIds,
+    allowedCompanions: input.allowedCompanions,
+    notes: input.notes,
+  };
   let invitation: EventGuestDoc;
   try {
-    invitation = await EventGuest.create({
-      organizationId: actor.organizationId,
-      eventId: event._id,
-      guestId: contact._id,
-      groupId: input.groupId ?? undefined,
-      name: contact.name,
-      mobile: contact.mobile,
-      category: contact.category,
-      isVip: contact.isVip,
-      invitedSessionIds: input.invitedSessionIds,
-      allowedCompanions: input.allowedCompanions,
-      notes: input.notes,
-    });
+    // Adding a deleted guest again starts their invitation afresh.
+    const deleted = await EventGuest.findOne({ organizationId: actor.organizationId, eventId: event._id, guestId: contact._id });
+    if (deleted) {
+      await restoreInvitations(actor.organizationId, [deleted.id as string]);
+      await EventGuest.updateOne({ _id: deleted._id, organizationId: actor.organizationId }, { $set: invitationFields });
+      invitation = (await guestRepository.findInvitation(actor.organizationId, deleted.id as string))!;
+    } else {
+      invitation = await EventGuest.create({
+        ...invitationFields,
+        organizationId: actor.organizationId,
+        eventId: event._id,
+        guestId: contact._id,
+      });
+    }
   } catch (err) {
     if (isDuplicateKeyError(err)) throw Errors.conflict(`A guest with mobile ${mobile.e164} is already on this event`);
     throw err;
@@ -284,6 +298,24 @@ export async function updateGuest(actor: ActorContext, eventGuestId: string, cha
   return getGuest(actor.organizationId, eventGuestId);
 }
 
+/** Returns deleted invitations to the state of a newly added guest. Others are left alone. */
+export async function restoreInvitations(organizationId: string, eventGuestIds: string[]) {
+  const deleted = await EventGuest.find({ organizationId, _id: { $in: eventGuestIds }, rsvpStatus: "cancelled" }).select("_id");
+  if (!deleted.length) return;
+  const ids = deleted.map((d) => d._id);
+  await Promise.all([
+    FunctionRsvp.deleteMany({ organizationId, eventGuestId: { $in: ids } }),
+    Rsvp.deleteMany({ organizationId, eventGuestId: { $in: ids } }),
+    EventGuest.updateMany(
+      { organizationId, _id: { $in: ids } },
+      {
+        $set: { rsvpStatus: "no_response", reminderStatus: "none", confirmedCompanions: 0, invitationSentCount: 0, hasBeenContacted: false },
+        $unset: { invitedAt: 1, lastInvitedAt: 1, firstContactedAt: 1, rsvpResponseTime: 1, lastReminderAt: 1, rsvpFollowUps: 1 },
+      }
+    ),
+  ]);
+}
+
 /** Withdraws an invitation (keeps history; stops all communication for it). */
 export async function cancelInvitation(actor: ActorContext, eventGuestId: string) {
   const invitation = await guestRepository.findInvitation(actor.organizationId, eventGuestId);
@@ -291,7 +323,19 @@ export async function cancelInvitation(actor: ActorContext, eventGuestId: string
   if (invitation.checkedInCount > 0) throw Errors.conflict("Guest has already checked in and cannot be removed");
   invitation.rsvpStatus = "cancelled";
   invitation.reminderStatus = "suppressed";
+  invitation.set("rsvpQuestion", undefined);
   await invitation.save();
+  // Free their room and seats, and drop them from each function's headcount.
+  const own = { organizationId: actor.organizationId, eventGuestId: invitation._id };
+  await Promise.all([
+    FunctionRsvp.updateMany(own, { $set: { status: "cancelled" } }),
+    HotelRoom.updateMany({ organizationId: actor.organizationId, assignedGuestIds: invitation._id }, { $pull: { assignedGuestIds: invitation._id } }),
+    TransportTrip.updateMany(
+      { organizationId: actor.organizationId, eventGuestIds: invitation._id, status: "scheduled" },
+      { $pull: { eventGuestIds: invitation._id } }
+    ),
+    GuestRequirement.deleteMany(own),
+  ]);
   await cancelPendingRemindersForGuests(actor.organizationId, [invitation.id], "invitation_cancelled");
   await recordAudit(actor, {
     action: "guest.invitation_cancelled",
