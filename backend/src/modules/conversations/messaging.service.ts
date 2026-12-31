@@ -24,7 +24,7 @@ export interface OutboundTemplateInput {
   headerMedia?: { type: "image" | "video"; id: string };
   flowToken?: string;
   flowActionData?: Record<string, unknown>;
-  purpose: "invitation" | "schedule_update" | "campaign" | "reminder" | "function_day_check" | "pass_delivery" | "pass" | "test";
+  purpose: "invitation" | "schedule_update" | "campaign" | "reminder" | "function_day_check" | "function_invitation" | "pass_delivery" | "pass" | "test";
   isResend?: boolean;
   resendReason?: string;
   idempotencyKey?: string;
@@ -33,6 +33,7 @@ export interface OutboundTemplateInput {
   reminderRuleId?: Id;
   scheduledJobId?: Id;
   passId?: Id;
+  sessionId?: Id;
 }
 
 export async function phoneNumberIdFor(organizationId: string): Promise<string | undefined> {
@@ -83,6 +84,8 @@ export async function sendSessionToGuest(input: {
   text: string;
   /** Public https image; `text` becomes its caption. */
   imageUrl?: string;
+  /** Image already uploaded to WhatsApp; `text` becomes its caption. */
+  imageMediaId?: string;
   purpose: "reply" | "pass" | "pass_delivery" | "confirmation" | "schedule_update" | "reminder";
   passId?: Id;
   scheduledJobId?: Id;
@@ -104,7 +107,7 @@ export async function sendSessionToGuest(input: {
     organizationId: input.organizationId,
     conversationId: conversation?._id,
     direction: "outbound",
-    type: input.imageUrl ? "image" : "text",
+    type: input.imageUrl || input.imageMediaId ? "image" : "text",
     body: input.text,
     guestId: input.guestId,
     eventGuestId: input.eventGuestId,
@@ -121,7 +124,11 @@ export async function sendSessionToGuest(input: {
     const result = await sendSessionMessage({
       phoneNumberId,
       to: toWhatsAppNumber(input.mobile),
-      ...(input.imageUrl ? { image: { link: input.imageUrl, caption: input.text } } : { text: input.text }),
+      ...(input.imageMediaId
+        ? { image: { id: input.imageMediaId, caption: input.text } }
+        : input.imageUrl
+          ? { image: { link: input.imageUrl, caption: input.text } }
+          : { text: input.text }),
     });
     message.set({ waMessageId: result.waMessageId, status: "sent", sentAt: new Date(), dryRun: result.dryRun });
     await message.save();
@@ -177,6 +184,7 @@ export async function sendTemplateToGuest(input: OutboundTemplateInput): Promise
     reminderRuleId: input.reminderRuleId,
     scheduledJobId: input.scheduledJobId,
     passId: input.passId,
+    sessionId: input.sessionId,
   });
 
   try {

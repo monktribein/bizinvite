@@ -19,6 +19,13 @@ export const SUPPORTED_VARIABLES = [
   "pass_code",
   "pass_url",
   "guest_portal_url",
+  "driver_name",
+  "driver_phone",
+  "vehicle_details",
+  "vehicle_number",
+  "pickup_location",
+  "pickup_time",
+  "customer_care",
 ] as const;
 export type TemplateVariable = (typeof SUPPORTED_VARIABLES)[number];
 

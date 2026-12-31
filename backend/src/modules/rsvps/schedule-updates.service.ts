@@ -1,6 +1,7 @@
 import type { ActorContext } from "../../common/utils/context";
 import { systemActor } from "../../common/utils/context";
 import { env } from "../../config/env";
+import { logger } from "../../common/utils/logger";
 import { recordAudit } from "../audit";
 import { sendSessionToGuest } from "../conversations/messaging.service";
 import { Message } from "../conversations/model";
@@ -173,6 +174,9 @@ export async function cancelRemovedFunctions(input: {
         purpose: "schedule_update",
         idempotencyKey: key,
         text: `Schedule update for ${event.name}: ${attendingRemovedNames.join(", ")} has been updated/cancelled for your invitation. Thank you for understanding.`,
+      }).catch((err: Error) => {
+        // The failed message is already recorded; the change to the invitation must still be saved.
+        logger.warn({ err: err.message }, "Could not tell the guest about a removed function");
       });
     }
   }

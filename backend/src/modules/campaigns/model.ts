@@ -45,6 +45,13 @@ const campaignSchema = new Schema(
     includePass: { type: Boolean, default: false },
     /** Use the event's saved built-in card template (per-guest or shared). */
     useBuiltInCard: { type: Boolean, default: false },
+    /** Send one invitation message per function the guest is invited to, each with that function's card. */
+    perFunctionCards: { type: Boolean, default: false },
+    /** Greet each guest by name (ElevenLabs voice) before the campaign's video. */
+    personalizedVideo: {
+      type: new Schema({ voiceId: { type: String }, language: { type: String, enum: ["en", "hi"], default: "hi" } }, { _id: false }),
+      default: undefined,
+    },
     /** Immutable snapshot of the event's saved card config at campaign creation time. */
     invitationCardSnapshot: { type: Schema.Types.Mixed, default: undefined },
     /** True when this campaign is a deliberate resend to already-invited guests. */

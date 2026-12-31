@@ -23,3 +23,4 @@ invitationsRouter.post("/generate", requirePermission("campaigns:create"), contr
 invitationsRouter.get("/assets", requirePermission("campaigns:view"), controller.listAssets);
 invitationsRouter.get("/files/:fileId", requirePermission("campaigns:view"), controller.getAssetFile);
 invitationsRouter.post("/personalized-video/preview", requirePermission("campaigns:create"), controller.previewPersonalizedVideo);
+invitationsRouter.post("/personalized-video/render", requirePermission("campaigns:create"), controller.renderPersonalizedVideo);

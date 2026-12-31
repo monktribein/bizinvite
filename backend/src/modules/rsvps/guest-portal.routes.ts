@@ -15,6 +15,24 @@ guestPortalRouter.get("/:token", authenticateGuest, async (req, res) => {
   sendSuccess(req, res, data);
 });
 
+// The frontend is served from another origin, so its <img> tags need these to be cross-origin readable.
+guestPortalRouter.get("/:token/functions/:sessionId/card", authenticateGuest, async (req, res) => {
+  const card = await portalService.getGuestFunctionCard(req.guestAuth!, objectIdSchema.parse(req.params.sessionId));
+  res.setHeader("Content-Type", card.mimeType);
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.end(card.buffer);
+});
+
+guestPortalRouter.get("/:token/trips/:tripId/vehicle-photo", authenticateGuest, async (req, res) => {
+  const { media, stream } = await portalService.getGuestVehiclePhoto(req.guestAuth!, objectIdSchema.parse(req.params.tripId));
+  res.setHeader("Content-Type", media.mimeType);
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.setHeader("Cache-Control", "private, max-age=300");
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
+});
+
 guestPortalRouter.post("/:token/rsvp", authenticateGuest, async (req, res) => {
   const body = guestPortalRsvpSchema.parse(req.body);
   const data = await portalService.submitGuestPortalRsvp(req.guestAuth!, body);

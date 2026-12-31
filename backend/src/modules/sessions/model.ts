@@ -18,6 +18,8 @@ const eventSessionSchema = new Schema(
     status: { type: String, enum: SESSION_STATUSES, default: "scheduled" },
     dressCode: { type: String },
     capacity: { type: Number, min: 0 },
+    /** Host artwork for this function's invitation card (campaignMedia bucket). Without it a card is generated. */
+    cardMediaId: { type: Schema.Types.ObjectId },
   },
   { ...baseSchemaOptions(), collection: "eventSessions" }
 );
@@ -43,5 +45,6 @@ export function toSessionDto(s: EventSessionDoc) {
     status: s.status ?? "scheduled",
     dressCode: s.dressCode ?? undefined,
     capacity: s.capacity ?? undefined,
+    hasCustomCard: Boolean(s.cardMediaId),
   };
 }

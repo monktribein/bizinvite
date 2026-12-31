@@ -4,8 +4,11 @@ import { assertFunctionCapacity } from "../billing/entitlements.service";
 import type { ActorContext } from "../../common/utils/context";
 import { recordAudit } from "../audit";
 import { Event } from "../events/model";
+import { resolveCampaignMedia, saveCampaignMedia } from "../campaigns/media";
+import { renderFunctionCard } from "../invitations/function-card";
 import { cancelPendingRemindersForSession } from "../reminder-rules/service";
 import { EventGuest } from "../guests/model";
+import { FunctionRsvp } from "../rsvps/model";
 import { cancelRemovedFunctions } from "../rsvps/schedule-updates.service";
 import { EventSession, toSessionDto } from "./model";
 import type { createSessionSchema, updateSessionSchema } from "./schema";
@@ -79,6 +82,17 @@ export async function updateSession(actor: ActorContext, sessionId: string, chan
 }
 
 export async function deleteSession(actor: ActorContext, sessionId: string) {
+  const existing = await EventSession.findOne({ _id: sessionId, organizationId: actor.organizationId });
+  if (!existing) throw Errors.notFound("Session");
+  // An empty invitedSessionIds means "all functions", so deleting a function that guests were
+  // picked for could widen their invitation. Cancelling keeps the assignment intact.
+  const [assigned, replied] = await Promise.all([
+    EventGuest.countDocuments({ organizationId: actor.organizationId, eventId: existing.eventId, invitedSessionIds: existing._id }),
+    FunctionRsvp.countDocuments({ organizationId: actor.organizationId, eventId: existing.eventId, sessionId: existing._id }),
+  ]);
+  if (assigned > 0 || replied > 0) {
+    throw Errors.conflict(`Guests are already invited to "${existing.name}". Cancel the function instead of deleting it.`);
+  }
   const session = await EventSession.findOneAndDelete({ _id: sessionId, organizationId: actor.organizationId });
   if (!session) throw Errors.notFound("Session");
   await recordAudit(actor, {
@@ -87,4 +101,43 @@ export async function deleteSession(actor: ActorContext, sessionId: string) {
     resourceId: String(session.eventId),
     details: `Removed session "${session.name}"`,
   });
+}
+
+async function findSession(organizationId: string, sessionId: string) {
+  const session = await EventSession.findOne({ _id: sessionId, organizationId });
+  if (!session) throw Errors.notFound("Session");
+  return session;
+}
+
+export async function setSessionCard(
+  actor: ActorContext,
+  sessionId: string,
+  file: { buffer: Buffer; mimetype: string; originalname: string; size: number }
+) {
+  const session = await findSession(actor.organizationId, sessionId);
+  if (!file.mimetype.startsWith("image/")) throw Errors.validation("The card must be a JPEG or PNG image", { file: ["Choose an image"] });
+  const saved = await saveCampaignMedia(actor, file);
+  const media = await resolveCampaignMedia(actor.organizationId, saved.id);
+  session.cardMediaId = media.fileId;
+  await session.save();
+  await recordAudit(actor, {
+    action: "session.card_uploaded",
+    resourceType: "event",
+    resourceId: String(session.eventId),
+    details: `Uploaded an invitation card for "${session.name}"`,
+  });
+  return toSessionDto(session);
+}
+
+export async function removeSessionCard(actor: ActorContext, sessionId: string) {
+  const session = await findSession(actor.organizationId, sessionId);
+  session.set("cardMediaId", undefined);
+  await session.save();
+  return toSessionDto(session);
+}
+
+export async function getSessionCard(organizationId: string, sessionId: string) {
+  const session = await findSession(organizationId, sessionId);
+  const event = await assertEvent(organizationId, String(session.eventId));
+  return renderFunctionCard({ event, session });
 }

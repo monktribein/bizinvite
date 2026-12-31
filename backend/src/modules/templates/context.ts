@@ -41,5 +41,6 @@ export function buildVariableContext(input: {
     pass_code: input.pass?.passCode ?? "",
     pass_url: input.pass?.url ?? "",
     guest_portal_url: input.guestPortalUrl ?? "",
+    customer_care: (event.contactPersons ?? []).filter((c) => c.phone).map((c) => `${c.name}: ${c.phone}`).join(", "),
   };
 }

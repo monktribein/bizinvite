@@ -47,7 +47,10 @@ export function toEventDto(event: EventDoc, sessions: ReturnType<typeof toSessio
     startDate: event.startDate.toISOString(),
     endDate: event.endDate.toISOString(),
     rsvpDeadline: event.rsvpDeadline.toISOString(),
-    communication: { passTemplateId: event.communication?.passTemplateId ? String(event.communication.passTemplateId) : undefined },
+    communication: {
+      passTemplateId: event.communication?.passTemplateId ? String(event.communication.passTemplateId) : undefined,
+      driverTemplateId: event.communication?.driverTemplateId ? String(event.communication.driverTemplateId) : undefined,
+    },
     sessions,
     totalGuestsCount: counts?.total ?? 0,
     confirmedGuestsCount: counts?.confirmed ?? 0,
@@ -65,7 +68,7 @@ async function upsertVenue(organizationId: string, venue: CreateEventInput["venu
 async function assertPassTemplate(organizationId: string, templateId: string | null | undefined) {
   if (!templateId) return;
   const exists = await Template.exists({ _id: templateId, organizationId });
-  if (!exists) throw Errors.validation("Pass template not found", { "communication.passTemplateId": ["Template not found"] });
+  if (!exists) throw Errors.validation("Template not found", { communication: ["Template not found"] });
 }
 
 export async function findEventOrThrow(organizationId: string, eventId: string): Promise<EventDoc> {
@@ -143,7 +146,10 @@ export async function updateEvent(actor: ActorContext, eventId: string, changes:
   const event = await findEventOrThrow(actor.organizationId, eventId);
   const previousStatus = event.status;
 
-  if (changes.communication) await assertPassTemplate(actor.organizationId, changes.communication.passTemplateId);
+  if (changes.communication) {
+    await assertPassTemplate(actor.organizationId, changes.communication.passTemplateId);
+    await assertPassTemplate(actor.organizationId, changes.communication.driverTemplateId);
+  }
   if (changes.venue) {
     const venue = await upsertVenue(actor.organizationId, changes.venue);
     event.venueId = venue?._id;
@@ -156,6 +162,7 @@ export async function updateEvent(actor: ActorContext, eventId: string, changes:
   if (rsvpConfig) for (const [k, v] of Object.entries(rsvpConfig)) event.set(`rsvpConfig.${k}`, v);
   if (reminderConfig) for (const [k, v] of Object.entries(reminderConfig)) event.set(`reminderConfig.${k}`, v);
   if (communication && "passTemplateId" in communication) event.set("communication.passTemplateId", communication.passTemplateId ?? undefined);
+  if (communication && "driverTemplateId" in communication) event.set("communication.driverTemplateId", communication.driverTemplateId ?? undefined);
 
   if (event.endDate < event.startDate) {
     throw Errors.validation("endDate must be on or after startDate", { endDate: ["endDate must be on or after startDate"] });

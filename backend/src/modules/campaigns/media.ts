@@ -109,7 +109,7 @@ export async function openCampaignMediaStream(organizationId: string, mediaId: s
   return { media: toMediaDto(file), stream: bucket().openDownloadStream(file._id) };
 }
 
-async function readMediaBuffer(fileId: Types.ObjectId): Promise<Buffer> {
+export async function readCampaignMediaBuffer(fileId: Types.ObjectId): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of bucket().openDownloadStream(fileId)) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks);
@@ -159,7 +159,7 @@ export async function resolveCampaignMedia(organizationId: string, mediaId: stri
 /** Uploads a stored file to WhatsApp without caching the id (test sends before a campaign exists). */
 export async function uploadStoredMediaToWhatsApp(organizationId: string, mediaId: string, phoneNumberId: string | undefined) {
   const file = await findMediaFile(organizationId, mediaId);
-  const id = await uploadMedia({ phoneNumberId, buffer: await readMediaBuffer(file._id), mimeType: file.metadata.mimeType, filename: file.filename });
+  const id = await uploadMedia({ phoneNumberId, buffer: await readCampaignMediaBuffer(file._id), mimeType: file.metadata.mimeType, filename: file.filename });
   return { type: file.metadata.mediaType, id };
 }
 
@@ -178,7 +178,7 @@ export async function ensureWhatsAppMedia(campaign: CampaignDoc, phoneNumberId: 
     Date.now() - media.waUploadedAt.getTime() < WA_MEDIA_TTL_MS;
   if (fresh) return { type: media.type as CampaignMediaType, id: media.waMediaId! };
 
-  const buffer = await readMediaBuffer(media.fileId);
+  const buffer = await readCampaignMediaBuffer(media.fileId);
   const waMediaId = await uploadMedia({ phoneNumberId, buffer, mimeType: media.mimeType!, filename: media.filename ?? "invitation" });
   await Campaign.updateOne(
     { _id: campaign._id, organizationId: campaign.organizationId },

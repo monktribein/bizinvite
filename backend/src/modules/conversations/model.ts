@@ -53,6 +53,8 @@ const messageSchema = new Schema(
         "schedule_update",
         "reminder",
         "function_day_check",
+        /** Second and later cards of one per-function invitation (one "invitation" per guest is enforced). */
+        "function_invitation",
         "pass_delivery",
         "confirmation",
         "campaign",
@@ -68,6 +70,8 @@ const messageSchema = new Schema(
     idempotencyKey: { type: String },
     campaignId: { type: Schema.Types.ObjectId, ref: "Campaign" },
     campaignRecipientId: { type: Schema.Types.ObjectId, ref: "CampaignRecipient" },
+    /** The function a per-function invitation card was sent for. */
+    sessionId: { type: Schema.Types.ObjectId, ref: "EventSession" },
     reminderRuleId: { type: Schema.Types.ObjectId, ref: "ReminderRule" },
     scheduledJobId: { type: Schema.Types.ObjectId, ref: "ScheduledJob" },
     passId: { type: Schema.Types.ObjectId, ref: "Pass" },

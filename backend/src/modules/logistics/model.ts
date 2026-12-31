@@ -26,6 +26,10 @@ const driverSchema = new Schema(
     vehicleType: { type: String, enum: VEHICLE_TYPES, default: "cab" },
     vehicleNumber: { type: String, trim: true, maxlength: 40 },
     seatCapacity: { type: Number, required: true, min: 1, max: 100, default: 4 },
+    vehicleBrand: { type: String, trim: true, maxlength: 60 },
+    vehicleModel: { type: String, trim: true, maxlength: 60 },
+    /** Car photo in the campaignMedia bucket. */
+    photoFileId: { type: Schema.Types.ObjectId },
     driverToken: {
       type: String,
       required: true,
@@ -54,6 +58,8 @@ const transportTripSchema = new Schema(
     driverPhone: { type: String, required: true, trim: true, maxlength: 30 },
     vehicleType: { type: String, enum: VEHICLE_TYPES, required: true },
     vehicleNumber: { type: String, trim: true, maxlength: 40 },
+    vehicleBrand: { type: String, trim: true, maxlength: 60 },
+    vehicleModel: { type: String, trim: true, maxlength: 60 },
     seatCapacity: { type: Number, required: true, min: 1, max: 100 },
     eventGuestIds: [{ type: Schema.Types.ObjectId, ref: "EventGuest", required: true }],
     guestCount: { type: Number, required: true, min: 1, default: 1 },
@@ -73,6 +79,8 @@ const transportTripSchema = new Schema(
     guestConfirmedPickupAt: { type: Date },
     guestConfirmedDropAt: { type: Date },
     notes: { type: String, maxlength: 1000 },
+    /** Outcome of sending the driver's details to each assigned guest. */
+    notifications: [{ _id: false, eventGuestId: String, guestName: String, status: String, reason: String, at: Date }],
   },
   { ...baseSchemaOptions(), collection: "transportTrips" }
 );

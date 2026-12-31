@@ -66,6 +66,8 @@ const eventSchema = new Schema(
     communication: {
       /** Approved template used to deliver digital passes. */
       passTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
+      /** Approved template that sends an assigned driver's details to the guest. */
+      driverTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
     },
     /** Saved digital invitation card selection and editor fields for this event. */
     invitationCard: {

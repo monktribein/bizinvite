@@ -100,3 +100,32 @@ export async function previewPersonalizedVideo(req: Request, res: Response) {
     audioBase64: tts.audioBuffer ? tts.audioBuffer.toString("base64") : null,
   });
 }
+
+/** Renders one personalized copy of an uploaded video so the host can watch it before sending. */
+export async function renderPersonalizedVideo(req: Request, res: Response) {
+  const { z } = await import("zod");
+  const videoService = await import("./video.service");
+  const media = await import("../campaigns/media");
+  const body = z
+    .object({
+      mediaId: z.string().regex(/^[a-f\d]{24}$/i),
+      guestName: z.string().trim().min(1).max(120),
+      eventTitle: z.string().trim().min(1).max(200),
+      language: z.enum(["en", "hi"]).default("hi"),
+      voiceId: z.string().trim().max(100).optional(),
+    })
+    .parse(req.body);
+
+  const problem = await videoService.personalizedVideoProblem();
+  if (problem) throw Errors.validation(problem, { mediaId: [problem] });
+  const file = await media.resolveCampaignMedia(req.tenant!.organizationId, body.mediaId);
+  if (file.type !== "video") throw Errors.validation("Upload a video first", { mediaId: ["A video is required"] });
+
+  const video = await videoService.buildPersonalizedVideo({
+    ...body,
+    baseVideo: await media.readCampaignMediaBuffer(file.fileId),
+  });
+  res.setHeader("Content-Type", "video/mp4");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.end(video);
+}

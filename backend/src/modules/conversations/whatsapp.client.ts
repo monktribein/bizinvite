@@ -144,7 +144,8 @@ export async function sendSessionMessage(input: {
   phoneNumberId?: string;
   to: string;
   text?: string;
-  image?: { link: string; caption?: string };
+  /** A public https link, or the id of media already uploaded to WhatsApp. */
+  image?: { link?: string; id?: string; caption?: string };
 }): Promise<{ waMessageId: string; dryRun: boolean }> {
   if (isWhatsAppDryRun()) {
     const waMessageId = `dryrun.${randomUUID()}`;
@@ -155,7 +156,7 @@ export async function sendSessionMessage(input: {
   if (!phoneNumberId) throw new WhatsAppSendError("No WhatsApp sender phone number id is configured", undefined, false, true);
 
   const content = input.image
-    ? { type: "image", image: { link: input.image.link, ...(input.image.caption ? { caption: input.image.caption.slice(0, 1024) } : {}) } }
+    ? { type: "image", image: { ...(input.image.id ? { id: input.image.id } : { link: input.image.link }), ...(input.image.caption ? { caption: input.image.caption.slice(0, 1024) } : {}) } }
     : { type: "text", text: { body: (input.text ?? "").slice(0, 4096), preview_url: false } };
   const body = await graphRequest<{ messages?: Array<{ id: string }> }>(`${phoneNumberId}/messages`, {
     method: "POST",

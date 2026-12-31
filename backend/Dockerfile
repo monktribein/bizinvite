@@ -9,6 +9,8 @@ RUN npm run build
 FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# ffmpeg builds personalized invitation videos; the fonts render the generated card images.
+RUN apk add --no-cache ffmpeg fontconfig font-noto font-noto-devanagari
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY --from=builder /app/dist ./dist

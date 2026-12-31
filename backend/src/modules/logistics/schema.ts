@@ -9,6 +9,8 @@ export const createDriverSchema = z
     phone: z.string().trim().min(7).max(30),
     vehicleType: z.enum(VEHICLE_TYPES).default("cab"),
     vehicleNumber: z.string().trim().max(40).optional(),
+    vehicleBrand: z.string().trim().max(60).optional(),
+    vehicleModel: z.string().trim().max(60).optional(),
     seatCapacity: z.number().int().min(1).max(100).default(4),
   })
   .refine((v) => v.vehicleType !== "bus_20_plus" || v.seatCapacity >= 20, {

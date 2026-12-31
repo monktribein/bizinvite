@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { Errors } from "../../common/errors/app-error";
+import { actorFromRequest } from "../../common/utils/context";
 import { sendSuccess } from "../../common/utils/response";
 import { parseId } from "../../common/validators/common";
 import { TripLegType } from "./model";
@@ -12,6 +14,7 @@ import {
   departurePromptSchema,
 } from "./schema";
 import * as logisticsService from "./service";
+import { notifyTripGuests } from "./notify";
 
 export async function getOverview(req: Request, res: Response) {
   const eventId = parseId(String(req.query.eventId ?? ""), "Event");
@@ -73,4 +76,15 @@ export async function updateDriverTripStatus(req: Request, res: Response) {
   const { action } = z.object({ action: z.enum(["picked_up", "dropped"]) }).parse(req.body);
   const tripId = parseId(req.params.tripId, "Trip");
   sendSuccess(req, res, await logisticsService.updateDriverTripStatus(String(req.params.token), tripId, action));
+}
+
+export async function uploadDriverPhoto(req: Request, res: Response) {
+  const id = parseId(req.params.id, "Driver");
+  if (!req.file) throw Errors.validation("Attach a photo", { file: ["File is required"] });
+  sendSuccess(req, res, await logisticsService.setDriverPhoto(actorFromRequest(req), id, req.file), { message: "Car photo saved" });
+}
+
+export async function resendDriverDetails(req: Request, res: Response) {
+  const id = parseId(req.params.id, "Trip");
+  sendSuccess(req, res, await notifyTripGuests(req.tenant!.organizationId, id));
 }

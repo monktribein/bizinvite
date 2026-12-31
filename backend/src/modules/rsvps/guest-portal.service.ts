@@ -7,7 +7,10 @@ import { getDefaultSystemTemplateForCategory, normalizeTemplateCategory } from "
 import { Organization } from "../organizations/model";
 import { EventSession } from "../sessions/model";
 import { saveFunctionRsvpSelection } from "./function-rsvp.service";
-import { HotelRoom, TransportTrip } from "../logistics/model";
+import { Driver, HotelRoom, TransportTrip } from "../logistics/model";
+import { openCampaignMediaStream } from "../campaigns/media";
+import { renderFunctionCard } from "../invitations/function-card";
+import { functionPlace, mapLink } from "../../common/utils/maps";
 import { FunctionRsvp, GuestRequirement } from "./model";
 import type { GuestPortalRsvpInput } from "./schema";
 
@@ -29,6 +32,34 @@ async function loadPortalEntities(auth: GuestAuthContext) {
   }
   const sessions = await EventSession.find(sessionQuery).sort({ startTime: 1 });
   return { event, invitation, org, sessions };
+}
+
+/** A guest's trips with the driver's car, without anything about the other passengers. */
+async function guestTrips(organizationId: string, eventGuestId: unknown) {
+  const trips = await TransportTrip.find({ organizationId, eventGuestIds: eventGuestId, status: { $ne: "cancelled" } })
+    .select("-eventGuestIds -notifications -notes")
+    .sort({ landingOrScheduledAt: 1 })
+    .lean();
+  const drivers = await Driver.find({ organizationId, _id: { $in: trips.map((t) => t.driverId) } });
+  const withPhoto = new Set(drivers.filter((d) => d.photoFileId).map((d) => String(d._id)));
+  return trips.map((t) => ({ ...t, hasVehiclePhoto: withPhoto.has(String(t.driverId)) }));
+}
+
+/** The card image for a function on this guest's invitation. */
+export async function getGuestFunctionCard(auth: GuestAuthContext, sessionId: string) {
+  const { event, invitation, sessions } = await loadPortalEntities(auth);
+  const session = sessions.find((s) => s.id === sessionId);
+  if (!session) throw Errors.notFound("Function");
+  return renderFunctionCard({ event, session, guestName: invitation.name });
+}
+
+/** Photo of the car assigned to one of this guest's trips. */
+export async function getGuestVehiclePhoto(auth: GuestAuthContext, tripId: string) {
+  const { invitation } = await loadPortalEntities(auth);
+  const trip = await TransportTrip.findOne({ _id: tripId, organizationId: auth.organizationId, eventGuestIds: invitation._id });
+  const driver = trip ? await Driver.findOne({ _id: trip.driverId, organizationId: auth.organizationId }) : null;
+  if (!driver?.photoFileId) throw Errors.notFound("Car photo");
+  return openCampaignMediaStream(auth.organizationId, String(driver.photoFileId));
 }
 
 export async function getGuestPortal(auth: GuestAuthContext) {
@@ -62,7 +93,13 @@ export async function getGuestPortal(auth: GuestAuthContext) {
       endDate: event.endDate.toISOString(),
       rsvpDeadline: event.rsvpDeadline.toISOString(),
       timezone: event.timezone,
-      venue: event.venue,
+      venue: {
+        name: event.venue?.name,
+        address: event.venue?.address,
+        city: event.venue?.city,
+        gateNotes: event.venue?.gateNotes,
+        googleMapsUrl: mapLink(event.venue ?? {}),
+      },
       hosts: event.hosts ?? [],
       contactPersons: event.contactPersons ?? [],
       dressCode: event.dressCode,
@@ -88,9 +125,9 @@ export async function getGuestPortal(auth: GuestAuthContext) {
         description: s.description ?? undefined,
         startTime: s.startTime.toISOString(),
         endTime: s.endTime.toISOString(),
-        venueName: s.venueName ?? event.venue?.name,
-        venueAddress: s.venueAddress ?? event.venue?.address,
-        googleMapsUrl: s.googleMapsUrl ?? event.venue?.googleMapsUrl,
+        venueName: functionPlace(s, event.venue).name,
+        venueAddress: functionPlace(s, event.venue).address,
+        googleMapsUrl: functionPlace(s, event.venue).mapUrl,
         dressCode: s.dressCode ?? event.dressCode,
         rsvpStatus: fr?.status ?? "pending",
         adultsCount: fr?.adultsCount ?? 1,
@@ -122,13 +159,7 @@ export async function getGuestPortal(auth: GuestAuthContext) {
       departureDropRequested: requirement?.departureDropRequested ?? false,
       departureDropTime: requirement?.departureDropTime?.toISOString(),
       departureDropLocation: requirement?.departureDropLocation ?? undefined,
-      trips: await TransportTrip.find({
-        organizationId: auth.organizationId,
-        eventGuestIds: invitation._id,
-        status: { $ne: "cancelled" },
-      })
-        .sort({ landingOrScheduledAt: 1 })
-        .lean(),
+      trips: await guestTrips(auth.organizationId, invitation._id),
     },
   };
 }

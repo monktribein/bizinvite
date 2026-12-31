@@ -242,10 +242,11 @@ export async function updateGuest(actor: ActorContext, eventGuestId: string, cha
   await invitation.save();
 
   if (invitedSessionIds !== undefined) {
-    const nextSet = new Set(invitedSessionIds.map(String));
-    const prevSet = new Set(prevSessionIds);
-    const added = invitedSessionIds.map(String).filter((id) => !prevSet.has(id));
-    const removed = prevSessionIds.filter((id) => !nextSet.has(id));
+    const { added, removed } = diffFunctions(
+      await eventFunctionIds(actor.organizationId, String(invitation.eventId)),
+      prevSessionIds,
+      invitedSessionIds.map(String)
+    );
     if (added.length > 0 && invitation.invitedAt) {
       await notifyAddedFunctions({
         organizationId: actor.organizationId,
@@ -301,6 +302,21 @@ export async function cancelInvitation(actor: ActorContext, eventGuestId: string
   return getGuest(actor.organizationId, eventGuestId);
 }
 
+async function eventFunctionIds(organizationId: string, eventId: string) {
+  const sessions = await EventSession.find({ organizationId, eventId }).select("_id");
+  return sessions.map((s) => s.id as string);
+}
+
+/** What changes for a guest between two function selections. An empty selection means every function. */
+function diffFunctions(all: string[], previous: string[], next: string[]) {
+  const prevSet = new Set(previous.length ? previous : all);
+  const nextSet = new Set(next.length ? next : all);
+  return {
+    added: [...nextSet].filter((id) => !prevSet.has(id)),
+    removed: [...prevSet].filter((id) => !nextSet.has(id)),
+  };
+}
+
 /** Bulk-assigns (replace, add, or remove) event functions on selected guest invitations. */
 export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignSessionsInput) {
   await findEventOrThrow(actor.organizationId, input.eventId);
@@ -323,6 +339,7 @@ export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignS
   }
 
   const beforeGuests = await EventGuest.find(filter);
+  const allFunctionIds = await eventFunctionIds(actor.organizationId, input.eventId);
   const res = await EventGuest.updateMany(filter, update);
   const targetSessionStrings = input.sessionIds.map(String);
 
@@ -352,9 +369,7 @@ export async function bulkAssignSessions(actor: ActorContext, input: BulkAssignS
         });
       }
     } else {
-      const nextSet = new Set(targetSessionStrings);
-      const added = targetSessionStrings.filter((sid) => !prevSet.has(sid));
-      const removed = [...prevSet].filter((sid) => !nextSet.has(sid));
+      const { added, removed } = diffFunctions(allFunctionIds, [...prevSet], targetSessionStrings);
       if (added.length > 0 && inv.invitedAt) {
         await notifyAddedFunctions({
           organizationId: actor.organizationId,

@@ -1,5 +1,5 @@
 import { Errors } from "../../common/errors/app-error";
-import { CROSS_TENANT } from "../../common/utils/model";
+import { CROSS_TENANT, toObjectId } from "../../common/utils/model";
 import { Event } from "../events/model";
 import { EventGuest } from "../guests/model";
 import { GuestRequirement } from "../rsvps/model";
@@ -7,6 +7,9 @@ import { sendSessionMessage } from "../conversations/whatsapp.client";
 import { phoneNumberIdFor } from "../conversations/messaging.service";
 import { computeTripWindows, windowsOverlap } from "./buffer";
 import { Driver, HotelRoom, TransportTrip, TripLegType } from "./model";
+import { notifyTripGuests, vehicleDescription } from "./notify";
+import { saveCampaignMedia } from "../campaigns/media";
+import type { ActorContext } from "../../common/utils/context";
 
 export async function listDrivers(organizationId: string, eventId?: string) {
   const filter: Record<string, unknown> = { organizationId };
@@ -22,6 +25,8 @@ export async function createDriver(
     phone: string;
     vehicleType: "cab" | "suv" | "bus_20_plus";
     vehicleNumber?: string;
+    vehicleBrand?: string;
+    vehicleModel?: string;
     seatCapacity: number;
   }
 ) {
@@ -34,8 +39,24 @@ export async function createDriver(
     phone: input.phone,
     vehicleType: input.vehicleType,
     vehicleNumber: input.vehicleNumber,
+    vehicleBrand: input.vehicleBrand,
+    vehicleModel: input.vehicleModel,
     seatCapacity: input.seatCapacity,
   });
+}
+
+export async function setDriverPhoto(
+  actor: ActorContext,
+  driverId: string,
+  file: { buffer: Buffer; mimetype: string; originalname: string; size: number }
+) {
+  const driver = await Driver.findOne({ _id: driverId, organizationId: actor.organizationId });
+  if (!driver) throw Errors.notFound("Driver");
+  if (!file.mimetype.startsWith("image/")) throw Errors.validation("The car photo must be a JPEG or PNG image", { file: ["Choose an image"] });
+  const saved = await saveCampaignMedia(actor, file);
+  driver.set("photoFileId", toObjectId(saved.id));
+  await driver.save();
+  return driver.toJSON();
 }
 
 export async function listTrips(organizationId: string, eventId?: string, legType?: TripLegType) {
@@ -78,6 +99,11 @@ export async function createTrip(
     });
   }
 
+  const known = await EventGuest.countDocuments({ organizationId, eventId: input.eventId, _id: { $in: input.eventGuestIds } });
+  if (driver.eventId.toString() !== input.eventId || known !== new Set(input.eventGuestIds).size) {
+    throw Errors.validation("The driver and guests must belong to this event", { eventGuestIds: ["Unknown guest or driver"] });
+  }
+
   const landingDate = new Date(input.landingOrScheduledAt);
   const windows = computeTripWindows(landingDate, input.estimatedDurationMinutes ?? 45);
 
@@ -107,6 +133,8 @@ export async function createTrip(
     driverPhone: driver.phone,
     vehicleType: driver.vehicleType,
     vehicleNumber: driver.vehicleNumber,
+    vehicleBrand: driver.vehicleBrand,
+    vehicleModel: driver.vehicleModel,
     seatCapacity: driver.seatCapacity,
     eventGuestIds: input.eventGuestIds,
     guestCount: input.guestCount,
@@ -130,7 +158,7 @@ export async function createTrip(
           needsTransport: true,
           transportStatus: "assigned",
           assignedDriver: `${driver.name} (${driver.phone})`,
-          assignedVehicle: driver.vehicleNumber ? `${driver.vehicleType} • ${driver.vehicleNumber}` : driver.vehicleType,
+          assignedVehicle: [vehicleDescription(driver), driver.vehicleNumber].filter(Boolean).join(" • "),
           pickupLocation: input.pickupLocation,
           pickupTime: landingDate,
         },
@@ -139,7 +167,8 @@ export async function createTrip(
     );
   }
 
-  return trip.toJSON();
+  const notifications = await notifyTripGuests(organizationId, trip.id as string);
+  return { ...trip.toJSON(), notifications };
 }
 
 export async function listRooms(organizationId: string, eventId?: string) {

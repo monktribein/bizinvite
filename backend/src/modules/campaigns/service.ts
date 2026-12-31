@@ -12,7 +12,7 @@ import { recordAudit } from "../audit";
 import { assertActiveSubscription } from "../billing/entitlements.service";
 import { phoneNumberIdFor, sendTemplateToGuest } from "../conversations/messaging.service";
 import { uploadMedia, WhatsAppSendError } from "../conversations/whatsapp.client";
-import { Event } from "../events/model";
+import { Event, EventDoc } from "../events/model";
 import { findEventOrThrow } from "../events/service";
 import { applyPermanentSendFailure } from "../guests/consent.service";
 import { issueGuestAccessToken, signFlowToken } from "../guests/guest-token";
@@ -20,19 +20,25 @@ import { EventGuest, Guest } from "../guests/model";
 import { Organization } from "../organizations/model";
 import { assertTemplateCarriesPass, ensureCurrentPass, passToken, publicQrUrl, SAMPLE_PASS_CODE, sampleQrUrl } from "../passes/service";
 import { Pass } from "../passes/model";
-import { EventSession } from "../sessions/model";
+import { EventSession, EventSessionDoc } from "../sessions/model";
 import { buildVariableContext } from "../templates/context";
+import type { VariableContext } from "../templates/variables";
 import { Template, TemplateDoc } from "../templates/model";
 import { assertTemplateSendable, findTemplateOrThrow, templateSendProblem } from "../templates/service";
 import {
   assertMediaMatchesTemplate,
   CampaignMediaType,
   ensureWhatsAppMedia,
+  readCampaignMediaBuffer,
   resolveCampaignMedia,
   saveCampaignMedia,
   uploadStoredMediaToWhatsApp,
 } from "./media";
 import { buildDefaultRoyalCardPng } from "../invitations/default-card-png";
+import { renderFunctionCard } from "../invitations/function-card";
+import { buildPersonalizedVideo, personalizedVideoProblem } from "../invitations/video.service";
+import { Message, MessageDoc } from "../conversations/model";
+import { functionPlace } from "../../common/utils/maps";
 import { SystemCardTemplate } from "../invitations/model";
 import { getDefaultSystemTemplateForCategory, normalizeTemplateCategory } from "../invitations/system-templates";
 import { Campaign, CampaignDoc, CampaignRecipient } from "./model";
@@ -120,7 +126,21 @@ async function metricsFor(organizationId: string, campaignIds: string[]): Promis
  * Checks that the template, attachment and QR-pass option make a message Meta accepts.
  * With includePass and no attachment, the QR image fills an IMAGE header.
  */
-function assertCampaignContent(template: TemplateDoc, mediaType: CampaignMediaType | undefined, includePass: boolean) {
+function assertCampaignContent(
+  template: TemplateDoc,
+  mediaType: CampaignMediaType | undefined,
+  includePass: boolean,
+  perFunctionCards = false
+) {
+  if (perFunctionCards) {
+    if (mediaType || includePass) {
+      throw Errors.validation("Function cards cannot be combined with an attachment or QR pass", { perFunctionCards: ["Remove the attachment and pass"] });
+    }
+    if (template.source !== "local" && template.headerType !== "IMAGE") {
+      throw Errors.validation(`Template "${template.name}" needs an IMAGE header to carry function cards`, { perFunctionCards: ["Choose an image template"] });
+    }
+    return;
+  }
   if (includePass) assertTemplateCarriesPass(template, Boolean(mediaType));
   if (includePass && !mediaType && template.headerType === "IMAGE") return;
   assertMediaMatchesTemplate(template, mediaType);
@@ -187,6 +207,8 @@ async function toCampaignDtos(organizationId: string, campaigns: CampaignDoc[]) 
         ? { id: String(c.media.fileId), type: c.media.type, mimeType: c.media.mimeType, size: c.media.size, filename: c.media.filename ?? undefined }
         : undefined,
       includePass: c.includePass ?? false,
+      perFunctionCards: c.perFunctionCards ?? false,
+      personalizedVideo: Boolean(c.personalizedVideo),
       scheduledFor: c.scheduledFor?.toISOString(),
       startedAt: c.startedAt?.toISOString(),
       completedAt: c.completedAt?.toISOString(),
@@ -292,7 +314,7 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
       }
     : undefined;
 
-  if (!media && input.useBuiltInCard && !input.includePass && template.headerType === "IMAGE") {
+  if (!media && input.useBuiltInCard && !input.perFunctionCards && !input.includePass && template.headerType === "IMAGE") {
     const sessions = await EventSession.find({ organizationId: actor.organizationId, eventId: event._id }).sort({ startTime: 1 }).select("name");
     const ctx = buildVariableContext({
       event,
@@ -322,7 +344,15 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
     });
     media = await resolveCampaignMedia(actor.organizationId, saved.id);
   }
-  assertCampaignContent(template, media?.type, input.includePass);
+  assertCampaignContent(template, media?.type, input.includePass, input.perFunctionCards);
+  if (input.perFunctionCards && !(await EventSession.exists({ organizationId: actor.organizationId, eventId: event._id, status: { $ne: "cancelled" } }))) {
+    throw Errors.validation("This event has no functions to make cards for", { perFunctionCards: ["Add functions first"] });
+  }
+  if (input.personalizedVideo) {
+    if (media?.type !== "video") throw Errors.validation("Attach the video to personalize", { mediaId: ["A video is required"] });
+    const problem = await personalizedVideoProblem();
+    if (problem) throw Errors.validation(problem, { personalizedVideo: [problem] });
+  }
 
   const scheduled = input.scheduledFor && input.scheduledFor.getTime() > Date.now();
   const status = input.draft ? "draft" : scheduled ? "scheduled" : "running";
@@ -337,6 +367,8 @@ export async function createCampaign(actor: ActorContext, input: CreateCampaignI
     media,
     includePass: input.includePass,
     useBuiltInCard: input.useBuiltInCard,
+    perFunctionCards: input.perFunctionCards,
+    personalizedVideo: input.personalizedVideo,
     invitationCardSnapshot,
     isResend: Boolean(input.isResend),
     resendReason: input.resendReason?.trim() || undefined,
@@ -380,7 +412,7 @@ export async function updateCampaign(actor: ActorContext, campaignId: string, ch
   if (changes.includePass !== undefined) campaign.includePass = changes.includePass;
   if (changes.templateId || changes.mediaId !== undefined || changes.includePass !== undefined) {
     const template = await findTemplateOrThrow(actor.organizationId, String(campaign.templateId));
-    assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false);
+    assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false, campaign.perFunctionCards ?? false);
   }
   if (changes.targetSegment) {
     await validateSegment(actor.organizationId, String(campaign.eventId), changes.targetSegment);
@@ -406,7 +438,7 @@ export async function sendCampaign(actor: ActorContext, campaignId: string) {
   if (!["draft", "scheduled"].includes(campaign.status)) throw Errors.conflict(`A ${campaign.status} campaign cannot be sent`);
   const template = await findTemplateOrThrow(actor.organizationId, String(campaign.templateId));
   assertTemplateSendable(template);
-  assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false);
+  assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false, campaign.perFunctionCards ?? false);
   campaign.dispatchGeneration += 1;
   campaign.scheduledFor = undefined;
   campaign.status = "running";
@@ -518,6 +550,32 @@ export async function listRecipients(organizationId: string, campaignId: string,
   };
 }
 
+/** Renders and uploads one function's card for one recipient. */
+async function functionCardHeader(event: EventDoc, session: EventSessionDoc, guestName: string, phoneNumberId: string | undefined) {
+  const card = await renderFunctionCard({ event, session, guestName });
+  const id = await uploadMedia({ phoneNumberId, buffer: card.buffer, mimeType: card.mimeType, filename: card.filename });
+  return { type: "image" as const, id };
+}
+
+async function firstFunctionCardHeader(event: EventDoc, phoneNumberId: string | undefined) {
+  const session = await EventSession.findOne({ organizationId: event.organizationId, eventId: event._id, status: { $ne: "cancelled" } }).sort({ startTime: 1 });
+  if (!session) throw Errors.validation("This event has no functions to make cards for");
+  return functionCardHeader(event, session, "Test Guest", phoneNumberId);
+}
+
+/** The campaign video with a spoken greeting for this guest, uploaded to WhatsApp. */
+async function personalizedVideoHeader(campaign: CampaignDoc, event: EventDoc, guestName: string, phoneNumberId: string | undefined) {
+  const video = await buildPersonalizedVideo({
+    baseVideo: await readCampaignMediaBuffer(campaign.media!.fileId),
+    guestName,
+    eventTitle: event.name,
+    voiceId: campaign.personalizedVideo?.voiceId ?? undefined,
+    language: campaign.personalizedVideo?.language === "en" ? "en" : "hi",
+  });
+  const id = await uploadMedia({ phoneNumberId, buffer: video, mimeType: "video/mp4", filename: "invitation.mp4" });
+  return { type: "video" as const, id };
+}
+
 /** Sends a template with sample guest data to one number. Returns the normalized number. */
 async function sendTestTemplate(
   actor: ActorContext,
@@ -562,12 +620,17 @@ async function sendTestTemplate(
 export async function sendTestMessage(actor: ActorContext, campaignId: string, rawMobile: string) {
   const campaign = await findCampaignOrThrow(actor.organizationId, campaignId);
   const template = await findTemplateOrThrow(actor.organizationId, String(campaign.templateId));
-  assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false);
+  assertCampaignContent(template, campaign.media?.type as CampaignMediaType | undefined, campaign.includePass ?? false, campaign.perFunctionCards ?? false);
   const mobile = await sendTestTemplate(actor, {
     eventId: String(campaign.eventId),
     template,
     rawMobile,
-    headerMediaFor: (phoneNumberId) => ensureWhatsAppMedia(campaign, phoneNumberId),
+    headerMediaFor: async (phoneNumberId) => {
+      if (!campaign.perFunctionCards && !campaign.personalizedVideo) return ensureWhatsAppMedia(campaign, phoneNumberId);
+      const event = await findEventOrThrow(actor.organizationId, String(campaign.eventId));
+      if (campaign.perFunctionCards) return firstFunctionCardHeader(event, phoneNumberId);
+      return personalizedVideoHeader(campaign, event, "Test Guest", phoneNumberId);
+    },
     campaignId: campaign._id,
     includePass: campaign.includePass ?? false,
   });
@@ -578,17 +641,21 @@ export async function sendTestMessage(actor: ActorContext, campaignId: string, r
 /** Test send from the campaign form: uses the chosen event, template and attachment before the campaign exists. */
 export async function sendDraftTestMessage(
   actor: ActorContext,
-  input: { eventId: string; templateId: string; mediaId?: string; mobile: string; includePass?: boolean }
+  input: { eventId: string; templateId: string; mediaId?: string; mobile: string; includePass?: boolean; perFunctionCards?: boolean }
 ) {
   const template = await findTemplateOrThrow(actor.organizationId, input.templateId);
   const media = input.mediaId ? await resolveCampaignMedia(actor.organizationId, input.mediaId) : undefined;
-  assertCampaignContent(template, media?.type, input.includePass ?? false);
+  assertCampaignContent(template, media?.type, input.includePass ?? false, input.perFunctionCards ?? false);
   const mobile = await sendTestTemplate(actor, {
     eventId: input.eventId,
     template,
     rawMobile: input.mobile,
-    headerMediaFor: async (phoneNumberId) =>
-      input.mediaId ? uploadStoredMediaToWhatsApp(actor.organizationId, input.mediaId, phoneNumberId) : undefined,
+    headerMediaFor: async (phoneNumberId) => {
+      if (input.perFunctionCards) {
+        return firstFunctionCardHeader(await findEventOrThrow(actor.organizationId, input.eventId), phoneNumberId);
+      }
+      return input.mediaId ? uploadStoredMediaToWhatsApp(actor.organizationId, input.mediaId, phoneNumberId) : undefined;
+    },
     includePass: input.includePass,
   });
   await recordAudit(actor, {
@@ -952,9 +1019,14 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
     eventId: event!._id,
     status: { $ne: "cancelled" },
     ...(invitation!.invitedSessionIds?.length ? { _id: { $in: invitation!.invitedSessionIds } } : {}),
-  })
-    .select("name startTime venueName")
-    .sort({ startTime: 1 });
+  }).sort({ startTime: 1 });
+  if (campaign.perFunctionCards && sessions.length === 0) {
+    await CampaignRecipient.updateOne({ _id: recipient._id, organizationId: data.organizationId }, { $set: { status: "suppressed", suppressionReason: "no_functions" } });
+    await completeCampaignIfDone(data.organizationId, campaign.id);
+    return { skipped: "no_functions" };
+  }
+  // A guest picked for only some functions must never get a card listing the others.
+  const limitedInvite = Boolean(invitation!.invitedSessionIds?.length);
 
   const { token: portalToken } = await issueGuestAccessToken(invitation!);
   const portalBase = (env.FRONTEND_URL ?? env.PUBLIC_BASE_URL ?? "").replace(/\/$/, "");
@@ -1003,29 +1075,35 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
         }
       | undefined;
 
-    if (campaign.useBuiltInCard && !campaign.includePass && template!.headerType === "IMAGE" && snap?.personalizeName) {
+    if (
+      campaign.useBuiltInCard &&
+      !campaign.perFunctionCards &&
+      !campaign.includePass &&
+      template!.headerType === "IMAGE" &&
+      (snap?.personalizeName || limitedInvite)
+    ) {
       const ctx = buildVariableContext({
         event: event!,
         invitation,
         organizationName: org?.name,
         sessionNames: sessions.map((s) => s.name),
       });
-      const fv = snap.fieldValues ?? {};
+      const fv = snap?.fieldValues ?? {};
       const personalPng = buildDefaultRoyalCardPng({
         eventName: fv.eventTitle || ctx.event_name || event!.name,
         hostNames: fv.hostNames || ctx.host_names || undefined,
         eventDate: fv.dateText || ctx.event_date || undefined,
         eventTime: fv.timeText || ctx.event_time || undefined,
         venue: fv.venueText || [ctx.venue, ctx.venue_city].filter(Boolean).join(", "),
-        sessionsSummary: fv.functionsText || ctx.session_names || undefined,
-        guestName: invitation!.name,
+        sessionsSummary: (limitedInvite ? undefined : fv.functionsText) || ctx.session_names || undefined,
+        guestName: snap?.personalizeName ? invitation!.name : undefined,
         customMessage: fv.customMessage || undefined,
         speakerLine: fv.speakerLine || undefined,
         dressCode: fv.dressCode || undefined,
         sevadarContact: fv.sevadarContact || undefined,
-        language: snap.language || "bilingual",
-        category: snap.category || normalizeTemplateCategory(event!.category),
-        theme: snap.theme,
+        language: snap?.language || "bilingual",
+        category: snap?.category || normalizeTemplateCategory(event!.category),
+        theme: snap?.theme,
       });
       const uploadedId = await uploadMedia({
         phoneNumberId: senderPhoneId,
@@ -1035,33 +1113,84 @@ export async function sendCampaignRecipient(data: { organizationId: string; camp
       });
       headerMedia = { type: "image", id: uploadedId };
     }
-    const message = await sendTemplateToGuest({
-      organizationId: data.organizationId,
-      headerMedia,
-      headerMediaUrl: pass && qrFillsHeader(template!, campaign) ? passUrl : undefined,
-      flowToken,
-      flowActionData,
-      passId: pass?._id,
-      mobile: contact!.mobile,
-      guestName: contact!.name,
-      guestId: contact!._id,
-      eventGuestId: invitation!._id,
-      eventId: event!._id,
-      template: template!,
-      context: buildVariableContext({
+    if (campaign.personalizedVideo && campaign.media?.type === "video") {
+      headerMedia = await personalizedVideoHeader(campaign, event!, invitation!.name, senderPhoneId);
+    }
+
+    const sendInvitation = (
+      header: typeof headerMedia,
+      context: VariableContext,
+      sessionId?: EventSessionDoc["_id"],
+      purpose: "invitation" | "function_invitation" = "invitation"
+    ) =>
+      sendTemplateToGuest({
+        organizationId: data.organizationId,
+        headerMedia: header,
+        headerMediaUrl: pass && qrFillsHeader(template!, campaign) ? passUrl : undefined,
+        flowToken,
+        flowActionData,
+        passId: pass?._id,
+        mobile: contact!.mobile,
+        guestName: contact!.name,
+        guestId: contact!._id,
+        eventGuestId: invitation!._id,
+        eventId: event!._id,
+        template: template!,
+        context,
+        purpose,
+        isResend: Boolean(campaign.isResend),
+        resendReason: campaign.resendReason ?? undefined,
+        campaignId: campaign._id,
+        campaignRecipientId: recipient._id,
+        sessionId,
+      });
+    const contextFor = (names: string[]) =>
+      buildVariableContext({
         event: event!,
         invitation,
         organizationName: org?.name,
-        sessionNames: sessions.map((s) => s.name),
+        sessionNames: names,
         pass: pass ? { passCode: pass.passCode, url: passUrl } : undefined,
         guestPortalUrl,
-      }),
-      purpose: "invitation",
-      isResend: Boolean(campaign.isResend),
-      resendReason: campaign.resendReason ?? undefined,
-      campaignId: campaign._id,
-      campaignRecipientId: recipient._id,
-    });
+      });
+
+    let message: MessageDoc | null = null;
+    if (campaign.perFunctionCards) {
+      // Cards already delivered to this recipient are skipped when a failed send is retried.
+      const earlier = await Message.find({
+        organizationId: data.organizationId,
+        campaignRecipientId: recipient._id,
+        status: { $in: ["sent", "delivered", "read"] },
+      });
+      for (const session of sessions) {
+        const already = earlier.find((m) => String(m.sessionId) === session.id);
+        if (already) {
+          message ??= already;
+          continue;
+        }
+        const place = functionPlace(session, event!.venue);
+        const when = (style: Intl.DateTimeFormatOptions) =>
+          new Intl.DateTimeFormat("en-IN", { ...style, timeZone: session.timezone || tz }).format(session.startTime);
+        const sent = await sendInvitation(
+          await functionCardHeader(event!, session, invitation!.name, senderPhoneId),
+          {
+            ...contextFor([session.name]),
+            event_name: `${session.name} - ${event!.name}`,
+            event_date: when({ dateStyle: "medium" }),
+            event_time: when({ timeStyle: "short" }),
+            venue: place.name ?? "",
+            venue_address: place.address ?? "",
+            dress_code: session.dressCode ?? event!.dressCode ?? "",
+          },
+          session._id,
+          message ? "function_invitation" : "invitation"
+        );
+        message ??= sent;
+      }
+    } else {
+      message = await sendInvitation(headerMedia, contextFor(sessions.map((s) => s.name)));
+    }
+    if (!message) throw new Error("No invitation message was sent");
     await CampaignRecipient.updateOne(
       { _id: recipient._id, organizationId: data.organizationId, status: "pending" },
       { $set: { status: "sent", sentAt: message.sentAt, messageId: message._id, waMessageId: message.waMessageId } }

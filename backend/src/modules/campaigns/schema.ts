@@ -39,6 +39,10 @@ export const createCampaignSchema = z.object({
   includePass: z.boolean().default(false),
   /** Attach the built-in Aamantra Royal Invitation Card PNG automatically when no media is uploaded. */
   useBuiltInCard: z.boolean().default(false),
+  /** One message per invited function, each carrying that function's card. */
+  perFunctionCards: z.boolean().default(false),
+  /** Add a spoken greeting with the guest's name to the attached video. */
+  personalizedVideo: z.object({ voiceId: z.string().trim().max(100).optional(), language: z.enum(["en", "hi"]).default("hi") }).optional(),
   /** Deliberate resend to already-invited guests; requires resendReason. */
   isResend: z.boolean().default(false),
   resendReason: z.string().trim().max(500).optional(),
@@ -85,6 +89,7 @@ export const draftTestSendSchema = testSendSchema.extend({
   templateId: objectIdSchema,
   mediaId: objectIdSchema.optional(),
   includePass: z.boolean().default(false),
+  perFunctionCards: z.boolean().default(false),
 });
 
 export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
