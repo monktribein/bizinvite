@@ -11,10 +11,11 @@ import {
   createDriverSchema,
   createRoomSchema,
   createTripSchema,
+  updateRoomSchema,
   departurePromptSchema,
 } from "./schema";
 import * as logisticsService from "./service";
-import { notifyTripGuests } from "./notify";
+import { notifyRoomGuests, notifyTripGuests } from "./notify";
 
 export async function getOverview(req: Request, res: Response) {
   const eventId = parseId(String(req.query.eventId ?? ""), "Event");
@@ -87,4 +88,15 @@ export async function uploadDriverPhoto(req: Request, res: Response) {
 export async function resendDriverDetails(req: Request, res: Response) {
   const id = parseId(req.params.id, "Trip");
   sendSuccess(req, res, await notifyTripGuests(req.tenant!.organizationId, id));
+}
+
+export async function updateRoom(req: Request, res: Response) {
+  const id = parseId(req.params.id, "Hotel room");
+  const input = updateRoomSchema.parse(req.body);
+  sendSuccess(req, res, await logisticsService.updateRoom(req.tenant!.organizationId, id, input), { message: "Room saved" });
+}
+
+export async function sendRoomDetails(req: Request, res: Response) {
+  const id = parseId(req.params.id, "Hotel room");
+  sendSuccess(req, res, await notifyRoomGuests(req.tenant!.organizationId, id));
 }

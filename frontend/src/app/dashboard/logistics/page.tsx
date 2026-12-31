@@ -7,7 +7,7 @@ import { useGuests } from "@/hooks/useGuests";
 import { useEvents } from "@/hooks/useEvents";
 import { campaignService } from "@/services/campaign.service";
 import { WhatsAppTemplate } from "@/types/campaign";
-import { logisticsApi, LogisticsOverview, TransportTripItem } from "@/lib/api/logistics";
+import { logisticsApi, HotelRoomItem, LogisticsOverview, TransportTripItem } from "@/lib/api/logistics";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -15,6 +15,18 @@ import { Input } from "@/components/ui/Input";
 import { ArrowLeft, Car, Bus, Hotel, PlaneTakeoff, Copy, CheckCircle2, AlertCircle, Send } from "lucide-react";
 
 type TabKey = "arrival" | "rooms" | "shuttles" | "return";
+
+/** A stored time in the form a datetime-local input expects. */
+function toLocalInput(iso?: string) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** True while the room still has the number auto-arrange made up. */
+function needsRoomNumber(room: HotelRoomItem) {
+  return !!room.placeholderNumber || /^RM-\d{4}-\d+$/.test(room.roomNumber);
+}
 
 export default function LogisticsPage() {
   const { currentEventId } = useAuth();
@@ -163,6 +175,50 @@ export default function LogisticsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the template");
     }
+  };
+
+  const chooseRoomTemplate = async (templateId: string) => {
+    if (!currentEventId) return;
+    setError(null);
+    try {
+      await updateEvent({ id: currentEventId, updates: { communication: { roomTemplateId: templateId || null } } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the template");
+    }
+  };
+
+  const runRoomAction = async (action: () => Promise<unknown>, done: string) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(done);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the room");
+    }
+  };
+
+  const sendRoomDetails = async (roomIds: string[]) => {
+    setError(null);
+    setNotice(null);
+    let sent = 0;
+    const problems: string[] = [];
+    for (const roomId of roomIds) {
+      const label = overview?.rooms.find((r) => String(r.id ?? r._id) === roomId)?.roomNumber;
+      try {
+        const res = await logisticsApi.sendRoomDetails(roomId);
+        for (const result of res.data ?? []) {
+          if (result.status === "sent") sent += 1;
+          else problems.push(`${result.guestName}: ${result.reason}`);
+        }
+      } catch (err) {
+        problems.push(`Room ${label}: ${err instanceof Error ? err.message : "could not send"}`);
+      }
+    }
+    setNotice(`Room details sent to ${sent} guest(s).`);
+    if (problems.length) setError(problems.join(" · "));
+    await loadOverview();
   };
 
   const handleAutoArrangeRooms = async (e: React.FormEvent) => {
@@ -517,6 +573,40 @@ export default function LogisticsPage() {
               <Button type="submit">Auto-Arrange Rooms</Button>
             </form>
 
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <label className="block text-xs font-semibold text-[#252126]">
+                WhatsApp template for sending room details
+                <select
+                  value={events.find((ev) => ev.id === currentEventId)?.communication?.roomTemplateId ?? ""}
+                  onChange={(e) => void chooseRoomTemplate(e.target.value)}
+                  className="mt-1.5 block w-full max-w-md rounded-xl border border-[#d9cfc1] bg-white px-3 py-2 text-sm font-normal"
+                >
+                  <option value="">None (only reaches guests who messaged in the last 24 hours)</option>
+                  {templates
+                    .filter((tpl) => tpl.approvalStatus === "APPROVED")
+                    .map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!rooms.some((r) => !needsRoomNumber(r) && r.assignedGuestIds?.length)}
+                onClick={() =>
+                  void sendRoomDetails(
+                    rooms
+                      .filter((r) => !needsRoomNumber(r) && r.assignedGuestIds?.length && !r.notifications?.some((n) => n.status === "sent"))
+                      .map((r) => String(r.id ?? r._id))
+                  )
+                }
+              >
+                <Send className="w-3 h-3" /> Send to all rooms not yet sent
+              </Button>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {rooms.map((r) => {
                 const id = String(r.id ?? r._id ?? "");
@@ -529,6 +619,65 @@ export default function LogisticsPage() {
                       </Badge>
                     </div>
                     <p className="text-[#6a6168]">Occupancy: {r.assignedPax} / {r.capacity} beds</p>
+                    <p className="text-[#6a6168]">
+                      {r.assignedGuestIds?.map((g) => g.guestId?.name ?? "Guest").join(", ") || "No guest assigned"}
+                    </p>
+                    {needsRoomNumber(r) && <p className="font-semibold text-amber-700">Enter the real room number and save.</p>}
+                    <form
+                      // Remounts with the saved values after each change.
+                      key={`${r.roomNumber}|${r.roomType}|${r.checkInAt}`}
+                      className="space-y-2 pt-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const form = new FormData(e.currentTarget);
+                        const roomNumber = String(form.get("roomNumber")).trim();
+                        const checkIn = String(form.get("checkInAt"));
+                        void runRoomAction(
+                          () =>
+                            logisticsApi.updateRoom(id, {
+                              // Saving other details must not accept a made-up number as real.
+                              ...(roomNumber !== r.roomNumber ? { roomNumber } : {}),
+                              roomType: String(form.get("roomType")).trim(),
+                              checkInAt: checkIn ? new Date(checkIn).toISOString() : null,
+                            }),
+                          "Room saved."
+                        );
+                      }}
+                    >
+                      <Input id={`room-number-${id}`} label="Room Number" name="roomNumber" required defaultValue={r.roomNumber} />
+                      <Input id={`room-type-${id}`} label="Room Type" name="roomType" defaultValue={r.roomType ?? ""} placeholder="Deluxe Double" />
+                      <Input id={`room-checkin-${id}`} label="Check-in" name="checkInAt" type="datetime-local" defaultValue={toLocalInput(r.checkInAt)} />
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" type="submit" variant="outline">Save</Button>
+                        <Button
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                          disabled={!selectedGuestIds.length}
+                          onClick={() =>
+                            void runRoomAction(
+                              () =>
+                                logisticsApi.allocateRoom(id, {
+                                  eventGuestIds: selectedGuestIds,
+                                  // Too many guests is left to the server, which explains the limit.
+                                  paxCount: selectedGuestIds.length > r.capacity ? undefined : Math.max(r.assignedPax, selectedGuestIds.length) || undefined,
+                                }),
+                              "Guests assigned to the room."
+                            )
+                          }
+                        >
+                          Put selected guests here
+                        </Button>
+                        <Button size="sm" type="button" onClick={() => void sendRoomDetails([id])}>
+                          <Send className="w-3 h-3" /> Send room details
+                        </Button>
+                      </div>
+                    </form>
+                    {r.notifications?.length ? (
+                      <p className="text-[#6a6168]">
+                        Sent to {r.notifications.filter((n) => n.status === "sent").length} of {r.notifications.length}
+                      </p>
+                    ) : null}
                   </div>
                 );
               })}

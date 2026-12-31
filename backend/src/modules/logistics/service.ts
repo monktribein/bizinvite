@@ -1,5 +1,5 @@
 import { Errors } from "../../common/errors/app-error";
-import { CROSS_TENANT, toObjectId } from "../../common/utils/model";
+import { CROSS_TENANT, isDuplicateKeyError, toObjectId } from "../../common/utils/model";
 import { Event } from "../events/model";
 import { EventGuest } from "../guests/model";
 import { GuestRequirement } from "../rsvps/model";
@@ -10,6 +10,11 @@ import { Driver, HotelRoom, TransportTrip, TripLegType } from "./model";
 import { notifyTripGuests, vehicleDescription } from "./notify";
 import { saveCampaignMedia } from "../campaigns/media";
 import type { ActorContext } from "../../common/utils/context";
+
+/** Guests of a trip or room. The tenant guard also applies to populated queries. */
+function withGuest(path: string, organizationId: unknown) {
+  return { path, match: { organizationId }, populate: { path: "guestId", select: "name mobile city", match: { organizationId } } };
+}
 
 export async function listDrivers(organizationId: string, eventId?: string) {
   const filter: Record<string, unknown> = { organizationId };
@@ -64,7 +69,7 @@ export async function listTrips(organizationId: string, eventId?: string, legTyp
   if (eventId) filter.eventId = eventId;
   if (legType) filter.legType = legType;
   return TransportTrip.find(filter)
-    .populate({ path: "eventGuestIds", populate: { path: "guestId", select: "name mobile city" } })
+    .populate(withGuest("eventGuestIds", organizationId))
     .sort({ landingOrScheduledAt: 1 })
     .lean();
 }
@@ -175,7 +180,7 @@ export async function listRooms(organizationId: string, eventId?: string) {
   const filter: Record<string, unknown> = { organizationId };
   if (eventId) filter.eventId = eventId;
   return HotelRoom.find(filter)
-    .populate({ path: "assignedGuestIds", populate: { path: "guestId", select: "name mobile city" } })
+    .populate(withGuest("assignedGuestIds", organizationId))
     .sort({ hotelName: 1, roomNumber: 1 })
     .lean();
 }
@@ -209,7 +214,18 @@ export async function allocateGuestsToRoom(
     });
   }
 
+  // Guests moved out of this room must not keep its number.
+  const staying = new Set(input.eventGuestIds);
+  const movedOut = room.assignedGuestIds.map(String).filter((id: string) => !staying.has(id));
+  if (movedOut.length) {
+    await GuestRequirement.updateMany(
+      { organizationId, eventGuestId: { $in: movedOut }, assignedHotel: room.hotelName, assignedRoom: room.roomNumber },
+      { $set: { accommodationStatus: "requested" }, $unset: { assignedHotel: 1, assignedRoom: 1 } }
+    );
+  }
+
   room.set({
+    notifications: [],
     assignedGuestIds: input.eventGuestIds,
     assignedPax: nextPax,
   });
@@ -230,6 +246,35 @@ export async function allocateGuestsToRoom(
       { upsert: true }
     );
   }
+  return room.toJSON();
+}
+
+export async function updateRoom(
+  organizationId: string,
+  roomId: string,
+  input: { hotelName?: string; roomNumber?: string; roomType?: string; checkInAt?: string | null }
+) {
+  const room = await HotelRoom.findOne({ _id: roomId, organizationId });
+  if (!room) throw Errors.notFound("Hotel room");
+  const before = { hotelName: room.hotelName as string, roomNumber: room.roomNumber as string };
+
+  if (input.hotelName !== undefined) room.set("hotelName", input.hotelName);
+  if (input.roomNumber !== undefined) room.set({ roomNumber: input.roomNumber, placeholderNumber: false });
+  if (input.roomType !== undefined) room.set("roomType", input.roomType || undefined);
+  if (input.checkInAt !== undefined) room.set("checkInAt", input.checkInAt ? new Date(input.checkInAt) : undefined);
+  // What was sent earlier no longer describes this room.
+  if (room.isModified()) room.set("notifications", []);
+  try {
+    await room.save();
+  } catch (err) {
+    if (isDuplicateKeyError(err)) throw Errors.conflict(`Room ${input.roomNumber ?? before.roomNumber} already exists in this hotel`);
+    throw err;
+  }
+
+  await GuestRequirement.updateMany(
+    { organizationId, eventGuestId: { $in: room.assignedGuestIds }, assignedHotel: before.hotelName, assignedRoom: before.roomNumber },
+    { $set: { assignedHotel: room.hotelName, assignedRoom: room.roomNumber } }
+  );
   return room.toJSON();
 }
 
@@ -272,6 +317,7 @@ export async function autoArrangeRooms(
       capacity: maxPerRoom,
       assignedGuestIds: slice,
       assignedPax: paxInRoom,
+      placeholderNumber: true,
     });
     for (const egId of slice) {
       await GuestRequirement.findOneAndUpdate(
@@ -303,7 +349,7 @@ export async function sendDeparturePrompts(organizationId: string, eventId: stri
     filter._id = { $in: eventGuestIds };
   }
   const invitations = await EventGuest.find(filter)
-    .populate("guestId", "name mobile optedOut")
+    .populate({ path: "guestId", select: "name mobile optedOut", match: { organizationId } })
     .limit(200)
     .lean();
 
@@ -350,7 +396,7 @@ export async function getDriverPortal(driverToken: string) {
     status: { $ne: "cancelled" },
   })
     .setOptions(CROSS_TENANT)
-    .populate({ path: "eventGuestIds", populate: { path: "guestId", select: "name mobile city" } })
+    .populate(withGuest("eventGuestIds", driver.organizationId))
     .sort({ landingOrScheduledAt: 1 })
     .lean();
 
@@ -394,7 +440,7 @@ export async function listEventLogisticsOverview(organizationId: string, eventId
     listTrips(organizationId, eventId),
     listRooms(organizationId, eventId),
     GuestRequirement.find({ organizationId, eventId })
-      .populate({ path: "eventGuestId", populate: { path: "guestId", select: "name mobile city" } })
+      .populate(withGuest("eventGuestId", organizationId))
       .lean(),
   ]);
   return { drivers, trips, rooms, requirements };

@@ -40,6 +40,15 @@ export const createRoomSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+export const updateRoomSchema = z
+  .object({
+    hotelName: z.string().trim().min(2).max(200),
+    roomNumber: z.string().trim().min(1).max(60),
+    roomType: z.string().trim().max(80),
+    checkInAt: z.string().datetime().nullable(),
+  })
+  .partial();
+
 export const allocateRoomSchema = z.object({
   eventGuestIds: z.array(objectIdSchema).min(1),
   paxCount: z.number().int().min(1).max(3).optional(),

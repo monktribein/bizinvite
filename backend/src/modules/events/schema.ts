@@ -71,7 +71,7 @@ const baseEventFields = {
   checkInConfig: checkInConfigSchema.default({}),
   rsvpConfig: rsvpConfigSchema.optional(),
   reminderConfig: reminderConfigSchema.optional(),
-  communication: z.object({ passTemplateId: objectIdSchema.nullable().optional(), driverTemplateId: objectIdSchema.nullable().optional() }).optional(),
+  communication: z.object({ passTemplateId: objectIdSchema.nullable().optional(), driverTemplateId: objectIdSchema.nullable().optional(), roomTemplateId: objectIdSchema.nullable().optional() }).optional(),
 };
 
 function datesAreConsistent(v: { startDate?: Date; endDate?: Date; rsvpDeadline?: Date }) {

@@ -22,5 +22,7 @@ logisticsRouter.get("/rooms", requirePermission("rsvp:view"), controller.listRoo
 logisticsRouter.post("/rooms", requirePermission("rsvp:update"), controller.createRoom);
 logisticsRouter.post("/rooms/:id/allocate", requirePermission("rsvp:update"), controller.allocateRoom);
 logisticsRouter.post("/rooms/auto-arrange", requirePermission("rsvp:update"), controller.autoArrangeRooms);
+logisticsRouter.patch("/rooms/:id", requirePermission("rsvp:update"), controller.updateRoom);
+logisticsRouter.post("/rooms/:id/notify", requirePermission("rsvp:update"), controller.sendRoomDetails);
 
 logisticsRouter.post("/departure-prompts", requirePermission("campaigns:send"), controller.sendDeparturePrompts);

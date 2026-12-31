@@ -7,7 +7,7 @@ import * as whatsappClient from "../src/modules/conversations/whatsapp.client";
 import { handleGuestAssistantMessage } from "../src/modules/voice-calls/assistant.service";
 import { issueGuestAccessToken } from "../src/modules/guests/guest-token";
 import { EventGuest, Guest } from "../src/modules/guests/model";
-import { FunctionRsvp } from "../src/modules/rsvps/model";
+import { FunctionRsvp, GuestRequirement } from "../src/modules/rsvps/model";
 import { runDueJobs } from "../src/scheduler/job-runner";
 import { app, createApprovedTemplate, createEvent, createGuest, setupTenant, Tenant, useTestDatabase } from "./helpers";
 
@@ -186,5 +186,88 @@ describe("driver details", () => {
     const other = await createGuest(t, (await wedding(t)).id);
     guest = other;
     expect((await assign()).status).toBe(422);
+  });
+});
+
+describe("room details", () => {
+  let t: Tenant;
+  let eventId: string;
+  let guest: { id: string };
+  let roomId: string;
+
+  beforeEach(async () => {
+    t = await tenantWithCredits();
+    eventId = (await wedding(t)).id;
+    guest = await createGuest(t, eventId);
+    const arranged = await t.api
+      .post("/api/v1/logistics/rooms/auto-arrange", { eventId, hotelName: "Grand Palace Hotel", eventGuestIds: [guest.id], totalPax: 2 })
+      .expect(201);
+    roomId = arranged.body.data.rooms[0].id;
+  });
+
+  const save = (body: Record<string, unknown>) =>
+    request(app).patch(`/api/v1/logistics/rooms/${roomId}`).set("Authorization", `Bearer ${t.token}`).send(body);
+  const send = () => t.api.post(`/api/v1/logistics/rooms/${roomId}/notify`, {});
+
+  const useTemplate = async () => {
+    const template = await createApprovedTemplate(t.org.id, {
+      bodyText: "Hello {{1}}, {{2}} room {{3}} {{4}} from {{5}}",
+      variables: ["guest_name", "hotel_name", "room_number", "room_type", "check_in"],
+      buttons: [],
+    });
+    await t.api.patch(`/api/v1/events/${eventId}`, { communication: { roomTemplateId: template.id } }).expect(200);
+  };
+
+  it("does not send the number that auto-arrange made up", async () => {
+    await useTemplate();
+    expect((await send()).status).toBe(422);
+    expect(await Message.countDocuments({ organizationId: t.org.id })).toBe(0);
+  });
+
+  it("sends the room with the template once its details are filled in", async () => {
+    await useTemplate();
+    await save({ roomNumber: "402" }).expect(200);
+    expect((await send()).status).toBe(422);
+    await save({ roomType: "Deluxe Double", checkInAt: "2027-01-15T08:30:00.000Z" }).expect(200);
+    const res = await send();
+    expect(res.body.data[0]).toMatchObject({ status: "sent" });
+    const body = (await Message.findOne({ organizationId: t.org.id }))!.body;
+    for (const part of ["Grand Palace Hotel", "room 402", "Deluxe Double", "15 Jan 2027"]) expect(body).toContain(part);
+    expect((await GuestRequirement.findOne({ organizationId: t.org.id, eventGuestId: guest.id }))?.assignedRoom).toBe("402");
+  });
+
+  it("without a template, reports who could not be reached", async () => {
+    await save({ roomNumber: "402" }).expect(200);
+    expect((await send()).body.data[0]).toMatchObject({ status: "not_sent" });
+  });
+
+  it("loads the logistics page data and the driver's page once guests are assigned", async () => {
+    const overview = await t.api.get(`/api/v1/logistics/overview?eventId=${eventId}`).expect(200);
+    expect(overview.body.data.rooms[0].assignedGuestIds[0].guestId.name).toBeTruthy();
+
+    const driver = await t.api.post("/api/v1/logistics/drivers", { eventId, name: "Suresh Kumar", phone: "+919822222222", seatCapacity: 4 });
+    await t.api
+      .post("/api/v1/logistics/trips", {
+        eventId,
+        legType: "arrival_pickup",
+        driverId: driver.body.data.id,
+        eventGuestIds: [guest.id],
+        pickupLocation: "Terminal 3",
+        dropLocation: "Grand Palace Hotel",
+        landingOrScheduledAt: new Date(Date.now() + 29 * 86400000).toISOString(),
+      })
+      .expect(201);
+    const trips = await t.api.get(`/api/v1/logistics/overview?eventId=${eventId}`).expect(200);
+    expect(trips.body.data.trips[0].eventGuestIds[0].guestId.name).toBeTruthy();
+    const portal = await request(app).get(`/api/v1/driver/${driver.body.data.driverToken}`);
+    expect(portal.status).toBe(200);
+    expect(portal.body.data.trips[0].eventGuestIds[0].guestId.name).toBeTruthy();
+  });
+
+  it("removes the room from a guest who is moved out of it", async () => {
+    const other = await createGuest(t, eventId);
+    await t.api.post(`/api/v1/logistics/rooms/${roomId}/allocate`, { eventGuestIds: [other.id] }).expect(200);
+    const old = await GuestRequirement.findOne({ organizationId: t.org.id, eventGuestId: guest.id });
+    expect(old?.assignedRoom).toBeUndefined();
   });
 });

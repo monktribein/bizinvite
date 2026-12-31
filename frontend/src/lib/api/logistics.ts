@@ -51,6 +51,11 @@ export interface HotelRoomItem {
   assignedPax: number;
   guestConfirmedAt?: string;
   guestConfirmedByName?: string;
+  roomType?: string;
+  checkInAt?: string;
+  /** The number was made up by auto-arrange and must be replaced before sending. */
+  placeholderNumber?: boolean;
+  notifications?: TransportTripItem["notifications"];
   assignedGuestIds?: Array<{ _id?: string; id?: string; guestId?: { name?: string; mobile?: string } }>;
 }
 
@@ -113,6 +118,12 @@ export const logisticsApi = {
     sharingMode: "2_per_room" | "3_per_room_if_comfortable";
     roomPrefix?: string;
   }) => apiClient.post<{ pattern: string; rooms: HotelRoomItem[] }>("/api/v1/logistics/rooms/auto-arrange", payload),
+  updateRoom: (roomId: string, payload: { hotelName?: string; roomNumber?: string; roomType?: string; checkInAt?: string | null }) =>
+    apiClient.patch<HotelRoomItem>(`/api/v1/logistics/rooms/${roomId}`, payload),
+  allocateRoom: (roomId: string, payload: { eventGuestIds: string[]; paxCount?: number }) =>
+    apiClient.post<HotelRoomItem>(`/api/v1/logistics/rooms/${roomId}/allocate`, payload),
+  sendRoomDetails: (roomId: string) =>
+    apiClient.post<NonNullable<TransportTripItem["notifications"]>>(`/api/v1/logistics/rooms/${roomId}/notify`),
   sendDeparturePrompts: (payload: { eventId: string; eventGuestIds?: string[] }) =>
     apiClient.post<{ prompted: number }>("/api/v1/logistics/departure-prompts", payload),
 };

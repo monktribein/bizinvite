@@ -26,6 +26,10 @@ export const SUPPORTED_VARIABLES = [
   "pickup_location",
   "pickup_time",
   "customer_care",
+  "hotel_name",
+  "room_number",
+  "room_type",
+  "check_in",
 ] as const;
 export type TemplateVariable = (typeof SUPPORTED_VARIABLES)[number];
 

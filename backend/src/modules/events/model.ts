@@ -68,6 +68,8 @@ const eventSchema = new Schema(
       passTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
       /** Approved template that sends an assigned driver's details to the guest. */
       driverTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
+      /** Approved template that sends a guest their hotel room. */
+      roomTemplateId: { type: Schema.Types.ObjectId, ref: "Template" },
     },
     /** Automatic RSVP reminders 10, 5 and 2 days before each function, then a call list 1 day before. */
     rsvpFollowUp: {

@@ -106,6 +106,12 @@ const hotelRoomSchema = new Schema(
     guestConfirmedAt: { type: Date },
     guestConfirmedByName: { type: String, trim: true, maxlength: 120 },
     notes: { type: String, maxlength: 500 },
+    roomType: { type: String, trim: true, maxlength: 80 },
+    checkInAt: { type: Date },
+    /** Set by auto-arrange until the hotel's real room number is entered. */
+    placeholderNumber: { type: Boolean, default: false },
+    /** Outcome of sending the room details to each guest in the room. */
+    notifications: [{ _id: false, eventGuestId: String, guestName: String, status: String, reason: String, at: Date }],
   },
   { ...baseSchemaOptions(), collection: "hotelRooms" }
 );

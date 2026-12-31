@@ -50,6 +50,7 @@ export function toEventDto(event: EventDoc, sessions: ReturnType<typeof toSessio
     communication: {
       passTemplateId: event.communication?.passTemplateId ? String(event.communication.passTemplateId) : undefined,
       driverTemplateId: event.communication?.driverTemplateId ? String(event.communication.driverTemplateId) : undefined,
+      roomTemplateId: event.communication?.roomTemplateId ? String(event.communication.roomTemplateId) : undefined,
     },
     sessions,
     totalGuestsCount: counts?.total ?? 0,
@@ -149,6 +150,7 @@ export async function updateEvent(actor: ActorContext, eventId: string, changes:
   if (changes.communication) {
     await assertPassTemplate(actor.organizationId, changes.communication.passTemplateId);
     await assertPassTemplate(actor.organizationId, changes.communication.driverTemplateId);
+    await assertPassTemplate(actor.organizationId, changes.communication.roomTemplateId);
   }
   if (changes.venue) {
     const venue = await upsertVenue(actor.organizationId, changes.venue);
@@ -163,6 +165,7 @@ export async function updateEvent(actor: ActorContext, eventId: string, changes:
   if (reminderConfig) for (const [k, v] of Object.entries(reminderConfig)) event.set(`reminderConfig.${k}`, v);
   if (communication && "passTemplateId" in communication) event.set("communication.passTemplateId", communication.passTemplateId ?? undefined);
   if (communication && "driverTemplateId" in communication) event.set("communication.driverTemplateId", communication.driverTemplateId ?? undefined);
+  if (communication && "roomTemplateId" in communication) event.set("communication.roomTemplateId", communication.roomTemplateId ?? undefined);
 
   if (event.endDate < event.startDate) {
     throw Errors.validation("endDate must be on or after startDate", { endDate: ["endDate must be on or after startDate"] });

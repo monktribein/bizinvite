@@ -98,7 +98,7 @@ export interface Event {
   sessions: EventSession[];
   checkInConfig: EventCheckInConfig;
   /** WhatsApp template used by "Send pass" / "Send all passes". */
-  communication?: { passTemplateId?: string | null; driverTemplateId?: string | null };
+  communication?: { passTemplateId?: string | null; driverTemplateId?: string | null; roomTemplateId?: string | null };
   totalGuestsCount: number;
   confirmedGuestsCount: number;
   createdAt: string;
