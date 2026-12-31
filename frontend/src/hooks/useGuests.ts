@@ -32,6 +32,13 @@ export function useGuests(
     },
   });
 
+  const deleteGuestMutation = useMutation({
+    mutationFn: (id: string) => guestService.deleteGuest(id),
+    onSuccess: () => {
+      for (const key of ["guests", "rsvp_summary", "rsvps", "events"]) queryClient.invalidateQueries({ queryKey: [key] });
+    },
+  });
+
   const commitImportMutation = useMutation({
     mutationFn: (request: ImportCommitRequest) => guestService.commitCsvImport(request),
     onSuccess: () => {
@@ -47,6 +54,8 @@ export function useGuests(
     isAdding: addGuestMutation.isPending,
     updateGuest: updateGuestMutation.mutateAsync,
     isUpdating: updateGuestMutation.isPending,
+    deleteGuest: deleteGuestMutation.mutateAsync,
+    isDeleting: deleteGuestMutation.isPending,
     commitImport: commitImportMutation.mutateAsync,
     isImporting: commitImportMutation.isPending,
   };

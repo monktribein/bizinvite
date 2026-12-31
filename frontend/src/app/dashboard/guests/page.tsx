@@ -77,6 +77,18 @@ export default function GuestsPage() {
     router.push("/dashboard/campaigns");
   };
 
+  const confirmDelete = async () => {
+    if (!guestToDelete) return;
+    setDeleteError("");
+    try {
+      await deleteGuest(guestToDelete.id);
+      updateSelection((ids) => ids.delete(guestToDelete.id));
+      setGuestToDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete the guest");
+    }
+  };
+
   const sendSingleGuest = (guestId: string) => {
     if (!currentEventId) return;
     setCampaignSelection({ eventId: currentEventId, eventGuestIds: [guestId], openComposer: true });
@@ -91,7 +103,10 @@ export default function GuestsPage() {
   const [checkInFilter, setCheckInFilter] = useState("all");
   const [inviteFilter, setInviteFilter] = useState<"all" | "sent" | "not_invited">("all");
 
-  const { guests, isLoading, addGuest, updateGuest } = useGuests(
+  const [guestToDelete, setGuestToDelete] = useState<Guest | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+
+  const { guests, isLoading, addGuest, updateGuest, deleteGuest, isDeleting } = useGuests(
     currentEventId,
     searchQuery,
     {
@@ -667,6 +682,19 @@ export default function GuestsPage() {
                           >
                             Edit
                           </Button>
+                          {can("guests:manage") && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setDeleteError("");
+                                setGuestToDelete(g);
+                              }}
+                              className="text-xs text-rose-600 hover:text-rose-800"
+                            >
+                              Delete
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -1095,6 +1123,24 @@ export default function GuestsPage() {
               </Button>
             </div>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!guestToDelete}
+        onClose={() => setGuestToDelete(null)}
+        title={`Delete ${guestToDelete?.name ?? "guest"}?`}
+        description="They are removed from this event's guest list, rooms and upcoming trips, and get no more messages."
+        maxWidth="sm"
+      >
+        {deleteError && <p className="mb-3 text-xs text-rose-600">{deleteError}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setGuestToDelete(null)}>
+            Cancel
+          </Button>
+          <Button size="sm" isLoading={isDeleting} onClick={() => void confirmDelete()}>
+            Delete guest
+          </Button>
         </div>
       </Modal>
     </DashboardShell>

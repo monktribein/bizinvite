@@ -36,6 +36,11 @@ export const guestService = {
   },
 
   // CSV Import Wizard calls
+  /** Removes the guest from this event; their message history is kept. */
+  async deleteGuest(id: string): Promise<void> {
+    await apiClient.delete(`/api/v1/guests/${id}`);
+  },
+
   async previewCsvImport(file: File): Promise<ImportPreviewResult> {
     if (isMockEnabled()) {
       return mockAdapter.previewGuestImport(file.name);
