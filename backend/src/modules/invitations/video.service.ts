@@ -112,11 +112,31 @@ interface MediaInfo {
   height: number;
 }
 
+/**
+ * ffmpeg starts a thread per CPU it can see, and each holds its own frames. A small server sees
+ * the whole host's CPUs, so a large phone video can exhaust its memory and restart it.
+ */
+const DECODE_LIGHT = ["-threads", "2", "-filter_threads", "1", "-filter_complex_threads", "1"];
+
+/** What ffmpeg prints about an input without decoding it (it exits with an error when given no output). */
+async function readHeader(file: string): Promise<string> {
+  try {
+    await execFileAsync(ffmpegPath(), ["-hide_banner", "-i", file]);
+    return "";
+  } catch (err) {
+    return (err as { stderr?: string }).stderr ?? "";
+  }
+}
+
 /** ffmpeg's description of an input file (it prints this to stderr). */
 async function describeMedia(file: string): Promise<MediaInfo> {
-  const { stderr } = await execFileAsync(ffmpegPath(), ["-hide_banner", "-i", file, "-f", "null", "-"], { maxBuffer: 10 * 1024 * 1024 });
+  let stderr = await readHeader(file);
+  // Browser recordings carry no duration in the header, so only those are decoded to find it.
+  if (!/Duration: \d/.test(stderr)) {
+    ({ stderr } = await execFileAsync(ffmpegPath(), ["-hide_banner", ...DECODE_LIGHT, "-i", file, "-f", "null", "-"], { maxBuffer: 10 * 1024 * 1024 }));
+  }
   const inputInfo = stderr.split("Output #0")[0];
-  // Browser recordings carry no duration in the header; the decoded time is in the last progress line.
+  // Without a header duration, the decoded time is in the last progress line.
   const clock = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(inputInfo) ?? [...stderr.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop();
   if (!clock) throw new Error("Could not read the media duration");
   const size = /Video:.*?\s(\d{2,5})x(\d{2,5})/.exec(inputInfo);
@@ -141,6 +161,7 @@ const ENCODE = [
   "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-maxrate", "1600k", "-bufsize", "3200k", "-pix_fmt", "yuv420p",
   "-c:a", "aac", "-b:a", "128k",
   "-movflags", "+faststart",
+  "-threads", "2",
 ];
 
 /** Runs a step in its own folder, which is removed afterwards. */
@@ -154,7 +175,7 @@ async function inTempDir<T>(run: (dir: string) => Promise<T>): Promise<T> {
 }
 
 async function encode(dir: string, args: string[]): Promise<Buffer> {
-  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...args, ...ENCODE, "out.mp4"], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
+  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...DECODE_LIGHT, ...args, ...ENCODE, "out.mp4"], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
   const result = await fs.readFile(path.join(dir, "out.mp4"));
   if (result.length > MAX_WHATSAPP_VIDEO_BYTES) throw new Error("The video is over WhatsApp's 16 MB limit; use a shorter video");
   return result;
@@ -201,7 +222,7 @@ const prepared = new Map<string, Promise<PreparedVideo>>();
 const PREPARED_KEPT = 3;
 
 async function ffmpeg(dir: string, args: string[]) {
-  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...args], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
+  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...DECODE_LIGHT, ...args], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
 }
 
 function prepareVideo(baseVideo: Buffer): Promise<PreparedVideo> {
