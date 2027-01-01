@@ -1,4 +1,5 @@
 import { execFile } from "child_process";
+import { createHash } from "crypto";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
@@ -186,27 +187,80 @@ export async function burnSubtitles(video: Buffer, cues: Cue[]): Promise<Buffer>
   });
 }
 
+/** The host's video made ready once, so each guest only costs the few seconds of their greeting. */
+interface PreparedVideo {
+  /** The whole video, encoded so a greeting can be joined to it without encoding it again. */
+  body: Buffer;
+  /** Its opening picture, shown while the greeting is spoken. */
+  frame: Buffer;
+  size: { width: number; height: number };
+}
+
+/** The last few host videos (a campaign sends the same one to every guest). */
+const prepared = new Map<string, Promise<PreparedVideo>>();
+const PREPARED_KEPT = 3;
+
+async function ffmpeg(dir: string, args: string[]) {
+  await execFileAsync(ffmpegPath(), ["-y", "-loglevel", "error", ...args], { cwd: dir, maxBuffer: 10 * 1024 * 1024, timeout: 180_000 });
+}
+
+function prepareVideo(baseVideo: Buffer): Promise<PreparedVideo> {
+  const key = createHash("sha1").update(baseVideo).digest("hex");
+  const known = prepared.get(key);
+  if (known) return known;
+  const made = inTempDir(async (dir) => {
+    await fs.writeFile(path.join(dir, "base"), baseVideo);
+    const info = await describeMedia(path.join(dir, "base"));
+    if (!info.hasAudio) throw new Error("The invitation video has no sound track");
+    await ffmpeg(dir, ["-i", "base", "-vf", `${SCALE},fps=30,format=yuv420p`, "-af", STEREO, ...ENCODE, "body.ts"]);
+    await ffmpeg(dir, ["-i", "body.ts", "-frames:v", "1", "frame.y4m"]);
+    return { body: await fs.readFile(path.join(dir, "body.ts")), frame: await fs.readFile(path.join(dir, "frame.y4m")), size: scaledSize(info) };
+  });
+  prepared.set(key, made);
+  made.catch(() => prepared.delete(key));
+  if (prepared.size > PREPARED_KEPT) prepared.delete(prepared.keys().next().value!);
+  return made;
+}
+
+/** One video is built at a time: ffmpeg already uses every core, and several at once can exhaust a small server. */
+let building: Promise<unknown> = Promise.resolve();
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = building.then(run, run);
+  building = next.catch(() => undefined);
+  return next;
+}
+
 /**
  * Plays the spoken greeting over the opening frame, then the host's video with its own sound,
  * so the guest's name never talks over the host. Greeting subtitles are written into the picture.
  */
 export async function composePersonalizedVideo(input: { baseVideo: Buffer; greeting: Buffer; cues?: Cue[] }): Promise<Buffer> {
-  return inTempDir(async (dir) => {
-    const base = path.join(dir, "base");
-    const voice = path.join(dir, "greeting.mp3");
-    await Promise.all([fs.writeFile(base, input.baseVideo), fs.writeFile(voice, input.greeting)]);
-    const [video, audio] = await Promise.all([describeMedia(base), describeMedia(voice)]);
-    if (!video.hasAudio) throw new Error("The invitation video has no sound track");
-    const subtitles = Boolean(input.cues?.length);
-    if (subtitles) await fs.writeFile(path.join(dir, "subs.ass"), cuesToAss(input.cues!, scaledSize(video)));
-    return encode(dir, [
-      "-i", "base",
-      "-i", "greeting.mp3",
-      "-filter_complex",
-      `[0:v]${SCALE},tpad=start_duration=${audio.seconds.toFixed(3)}:start_mode=clone${subtitles ? ",ass=subs.ass" : ""},format=yuv420p[v];` +
-        `[1:a]${STEREO}[g];[0:a]${STEREO}[o];[g][o]concat=n=2:v=0:a=1[a]`,
-      "-map", "[v]", "-map", "[a]",
-    ]);
+  return inTurn(async () => {
+    const video = await prepareVideo(input.baseVideo);
+    return inTempDir(async (dir) => {
+      await Promise.all([
+        fs.writeFile(path.join(dir, "body.ts"), video.body),
+        fs.writeFile(path.join(dir, "frame.y4m"), video.frame),
+        fs.writeFile(path.join(dir, "greeting.mp3"), input.greeting),
+        fs.writeFile(path.join(dir, "list.txt"), "file intro.ts\nfile body.ts\n"),
+      ]);
+      const audio = await describeMedia(path.join(dir, "greeting.mp3"));
+      const subtitles = Boolean(input.cues?.length);
+      if (subtitles) await fs.writeFile(path.join(dir, "subs.ass"), cuesToAss(input.cues!, video.size));
+      await ffmpeg(dir, [
+        "-stream_loop", "-1", "-i", "frame.y4m",
+        "-i", "greeting.mp3",
+        "-t", audio.seconds.toFixed(3),
+        "-vf", `${subtitles ? "ass=subs.ass," : ""}format=yuv420p`,
+        "-af", STEREO,
+        ...ENCODE,
+        "intro.ts",
+      ]);
+      await ffmpeg(dir, ["-f", "concat", "-i", "list.txt", "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "out.mp4"]);
+      const result = await fs.readFile(path.join(dir, "out.mp4"));
+      if (result.length > MAX_WHATSAPP_VIDEO_BYTES) throw new Error("The video is over WhatsApp's 16 MB limit; use a shorter video");
+      return result;
+    });
   });
 }
 
